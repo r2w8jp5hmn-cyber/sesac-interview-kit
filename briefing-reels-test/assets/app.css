@@ -29,6 +29,11 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* hidden 속성이 항상 이기도록 (투명 오버레이가 화면을 막는 것 방지) */
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   margin: 0;
@@ -97,7 +102,6 @@ button {
     linear-gradient(180deg, rgba(7, 7, 11, 0.2) 0%, rgba(7, 7, 11, 0.86) 62%, #07070b 100%);
 }
 .aurora-grain {
-  position: absolutE;
   position: absolute;
   inset: 0;
   opacity: 0.22;
@@ -710,7 +714,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  opacity: 0.55;
+  opacity: 0.7;
   transition: opacity 0.24s var(--ease-ios), width 0.24s var(--ease-ios);
 }
 .scrub.active {
@@ -741,7 +745,7 @@ button {
   flex: 1;
   min-height: 1px;
   border-radius: 1px;
-  background: rgba(255, 255, 255, 0.42);
+  background: rgba(255, 255, 255, 0.58);
   transition: background 0.2s;
 }
 .scrub-ticks i.done {
