@@ -14,6 +14,14 @@
 <iframe id="fr" src="./index.html"></iframe>
 <pre id="out">running…</pre>
 <script>
+window.addEventListener('error', function (e) {
+  var o = document.getElementById('out');
+  if (o) o.textContent = 'SCRIPT ERROR: ' + e.message + ' @' + e.lineno;
+});
+window.addEventListener('unhandledrejection', function (e) {
+  var o = document.getElementById('out');
+  if (o) o.textContent = 'REJECTED: ' + (e.reason && e.reason.message ? e.reason.message : e.reason);
+});
 (async function () {
   const out = document.getElementById('out');
   const results = [];
