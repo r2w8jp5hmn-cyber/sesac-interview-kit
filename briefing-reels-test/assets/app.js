@@ -1694,7 +1694,11 @@
 
   function bindScrub() {
     el.scrub.addEventListener('pointerdown', (e) => {
-      el.scrub.setPointerCapture(e.pointerId);
+      try {
+        el.scrub.setPointerCapture(e.pointerId);
+      } catch (err) {
+        /* 합성 이벤트 등 캡처가 불가한 경우 무시 */
+      }
       scrubStartY = e.clientY;
       startScrub(e);
       e.preventDefault();
@@ -1736,7 +1740,11 @@
       if (!chipsDragged) {
         if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
           chipsDragged = true;
-          el.chips.setPointerCapture(e.pointerId);
+          try {
+            el.chips.setPointerCapture(e.pointerId);
+          } catch (err) {
+            /* 합성 이벤트 등 캡처가 불가한 경우 무시 */
+          }
         } else if (Math.abs(dy) > 12) {
           chipsDragging = false;
           return;

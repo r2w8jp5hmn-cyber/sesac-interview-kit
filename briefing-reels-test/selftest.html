@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>SELFTEST</title>
+<style>
+  body{margin:0;background:#111;color:#ddd;font:13px/1.5 ui-monospace,Menlo,monospace;display:flex;gap:16px;padding:12px}
+  iframe{width:390px;height:844px;border:0;border-radius:24px;background:#000;flex:none}
+  pre{white-space:pre-wrap;max-width:900px;font-size:12px}
+  .ok{color:#5ee8b7}.ng{color:#ff8b8b}
+</style>
+</head>
+<body>
+<iframe id="fr" src="./index.html"></iframe>
+<pre id="out">running…</pre>
+<script>
+(async function () {
+  const out = document.getElementById('out');
+  const results = [];
+  const log = (name, pass, info) => {
+    results.push({ name, pass, info: info === undefined ? '' : String(info) });
+    render();
+  };
+  function render() {
+    const pass = results.filter(r => r.pass).length;
+    document.title = 'SELFTEST ' + pass + '/' + results.length;
+    out.innerHTML = results.map(r =>
+      '<span class="' + (r.pass ? 'ok' : 'ng') + '">' + (r.pass ? 'PASS' : 'FAIL') + '</span> ' +
+      r.name + (r.info ? '  ·  ' + r.info : '')
+    ).join('\n');
+  }
+  const wait = (ms) => new Promise(r => setTimeout(r, ms));
+
+  try { localStorage.clear(); } catch (e) {}
+
+  const fr = document.getElementById('fr');
+  const w = fr.contentWindow;
+  const d = fr.contentDocument;
+  const errors = [];
+  w.addEventListener('error', (e) => errors.push(String(e.message)));
+
+  // 앱 부팅 대기
+  let tries = 0;
+  while (!(w.__br && w.__br.state.cats.length) && tries < 80) { await wait(150); tries++; }
+  const S = () => w.__br.state;
+  log('boot', S().cats.length === 7 && S().days.length === 2, 'cats=' + S().cats.length + ' days=' + S().days.length);
+
+  const track = d.getElementById('track');
+  const panes = () => d.querySelectorAll('.pane');
+  const reel = (i) => d.querySelectorAll('.reel')[i];
+  const cardsOf = (i) => Array.from(reel(i).querySelectorAll('.card')).filter(c => c.dataset.cardId);
+
+  // 1) 칩 클릭 → 카테고리 전환
+  d.querySelectorAll('.chip')[2].click();
+  await wait(800);
+  log('칩 클릭 → 카테고리', S().activeCat === 2 && Math.abs(track.scrollLeft - 2 * track.clientWidth) < 4,
+      'cat=' + S().activeCat + ' left=' + Math.round(track.scrollLeft) + '/' + track.clientWidth);
+
+  // 2) 세로 스크롤 → 카드 인덱스 / 틱
+  const r2 = reel(2);
+  r2.scrollTop = r2.clientHeight * 2;
+  await wait(600);
+  const activeEls = r2.querySelectorAll('.card.is-active');
+  log('세로 스크롤 → 3번째 카드 활성', activeEls.length === 1 && activeEls[0] === cardsOf(2)[2],
+      'active=' + activeEls.length + ' scrollTop=' + Math.round(r2.scrollTop));
+
+  // 3) 스크러버 드래그
+  const scrub = d.getElementById('scrub');
+  const rail = scrub.querySelector('.scrub-rail').getBoundingClientRect();
+  const P = (type, y) => scrub.dispatchEvent(new w.PointerEvent(type, {
+    pointerId: 7, clientX: rail.left + 12, clientY: y, bubbles: true, pointerType: 'touch', isPrimary: true
+  }));
+  P('pointerdown', rail.top + rail.height * 0.2);
+  await wait(120);
+  P('pointermove', rail.top + rail.height * 0.85);
+  await wait(120);
+  const preview = d.getElementById('preview');
+  const previewShown = preview.classList.contains('show');
+  const previewText = preview.textContent.replace(/\s+/g, ' ').trim();
+  P('pointerup', rail.top + rail.height * 0.85);
+  await wait(500);
+  const targetIdx = Math.round((cardsOf(2).length - 1) * 0.85);
+  const landed = Math.round(r2.scrollTop / r2.clientHeight);
+  log('스크러버 드래그 + 프리뷰', previewShown && previewText.indexOf('#') === 0 && Math.abs(landed - targetIdx) <= 1
+      && !preview.classList.contains('show'),
+      'preview="' + previewText + '" landed=' + landed + ' target=' + targetIdx);
+
+  // 4) 선택 → 플로팅 메뉴 → 민트 형광펜
+  r2.scrollTop = 0; await wait(400);
+  const card0 = cardsOf(2)[0];
+  const block0 = card0.querySelector('.block');
+  const textNode = block0.querySelector('.runs').firstChild;
+  const range = d.createRange();
+  range.setStart(textNode, 0);
+  range.setEnd(textNode, Math.min(14, textNode.nodeValue.length));
+  const sel = w.getSelection();
+  sel.removeAllRanges(); sel.addRange(range);
+  d.dispatchEvent(new w.Event('selectionchange'));
+  await wait(350);
+  const tb = d.querySelector('.sel-toolbar');
+  const tbShown = !!tb && tb.classList.contains('show');
+  if (tb) tb.querySelector('[data-color="mint"]').click();
+  await wait(400);
+  const mark = card0.querySelector('mark.hl');
+  log('선택 → 툴바 → 민트 하이라이트', tbShown && !!mark && /hl--mint/.test(mark.className || ''),
+      'toolbar=' + tbShown + ' mark=' + (mark ? mark.textContent.slice(0, 12) : 'none'));
+
+  // 5) 길게 눌러 통째 하이라이트
+  const card1 = cardsOf(2)[1];
+  card1.scrollIntoView && r2.scrollTo({ top: card1.offsetTop });
+  await wait(300);
+  const block1 = card1.querySelector('.block');
+  block1.dispatchEvent(new w.PointerEvent('pointerdown', { pointerId: 9, clientX: 100, clientY: 400, bubbles: true, pointerType: 'touch', isPrimary: true }));
+  await wait(650);
+  block1.dispatchEvent(new w.PointerEvent('pointerup', { pointerId: 9, clientX: 100, clientY: 400, bubbles: true }));
+  await wait(350);
+  const mark2 = card1.querySelector('mark.hl');
+  log('길게 누르기 → 한 줄 하이라이트', !!mark2, mark2 ? mark2.textContent.slice(0, 16) : 'none');
+
+  // 6) 별표
+  const starBtn = card1.querySelector('.star-btn');
+  starBtn.click();
+  await wait(250);
+  log('별표', starBtn.classList.contains('on') && d.getElementById('savedCount').textContent === '2',
+      'glyph=' + starBtn.textContent + ' savedCount=' + d.getElementById('savedCount').textContent);
+
+  // 7) 날짜 시트 → 11/30 선택
+  d.getElementById('btnDate').click();
+  await wait(450);
+  const rows = d.querySelectorAll('.sheet .row[data-date]');
+  const rowDates = Array.from(rows).map(x => x.dataset.date).join(',');
+  const row1130 = d.querySelector('.sheet .row[data-date="2026-11-30"]');
+  if (row1130) row1130.click();
+  await wait(900);
+  const dateOk = d.getElementById('dateLabel').textContent.trim() === '11.30' &&
+    S().cats.every(c => c.cards.every(x => x.date === '2026-11-30'));
+  log('날짜 필터 → 11/30', rows.length === 2 && dateOk, 'rows=' + rowDates + ' label=' + d.getElementById('dateLabel').textContent.trim());
+
+  // 전체 이어보기로 복귀
+  d.getElementById('btnDate').click();
+  await wait(400);
+  const allRow = d.querySelector('.sheet .row[data-date="all"]');
+  if (allRow) allRow.click();
+  await wait(800);
+  log('전체 이어보기 복귀', d.getElementById('dateLabel').textContent.indexOf('전체') >= 0 &&
+      S().cats.reduce((n, c) => n + c.cards.length, 0) > 20,
+      'label=' + d.getElementById('dateLabel').textContent.trim());
+
+  // 8) 셔플
+  const before = cardsOf(0).slice(0, 4).map(c => c.dataset.cardId).join(',');
+  d.getElementById('btnShuffle').click();
+  await wait(700);
+  const after = cardsOf(0).slice(0, 4).map(c => c.dataset.cardId).join(',');
+  log('셔플', before !== after && d.getElementById('btnShuffle').classList.contains('on'), before + ' → ' + after);
+  d.getElementById('btnShuffle').click();
+  await wait(600);
+
+  // 9) 별표만 보기
+  d.getElementById('btnStar').click();
+  await wait(700);
+  const starTotal = S().cats.reduce((n, c) => n + c.cards.length, 0);
+  log('별표만 보기', d.getElementById('btnStar').classList.contains('on') && starTotal === 1, 'cards=' + starTotal);
+  d.getElementById('btnStar').click();
+  await wait(600);
+
+  // 10) 하이라이트 모아보기
+  d.getElementById('btnSaved').click();
+  await wait(450);
+  const hlRows = d.querySelectorAll('.sheet .row[data-hl]').length;
+  log('하이라이트 모아보기', hlRows >= 2, 'rows=' + hlRows);
+  d.querySelector('.sheet-backdrop').click();
+  await wait(350);
+
+  // 11) 칩 가로 스크러빙
+  const chips = d.getElementById('chips');
+  const chipEls = chips.children;
+  const cr0 = chipEls[0].getBoundingClientRect();
+  const cr5 = chipEls[5].getBoundingClientRect();
+  const cp = (type, x) => chips.dispatchEvent(new w.PointerEvent(type, {
+    pointerId: 11, clientX: x, clientY: cr0.top + 12, bubbles: true, pointerType: 'touch', isPrimary: true
+  }));
+  cp('pointerdown', cr0.left + 10);
+  await wait(60);
+  cp('pointermove', cr0.left + 24);
+  await wait(60);
+  cp('pointermove', cr5.left + 20);
+  await wait(120);
+  const chipPreview = d.getElementById('preview').classList.contains('show');
+  cp('pointerup', cr5.left + 20);
+  await wait(900);
+  log('칩 가로 스크러빙', S().activeCat === 5 && Math.abs(track.scrollLeft - 5 * track.clientWidth) < 4,
+      'cat=' + S().activeCat + ' preview=' + chipPreview);
+
+  // 12) 노트 시트 (하이라이트 배지 → 시트 열림)
+  const badge = d.querySelector('.hl-badge');
+  let noteOk = false;
+  if (badge) {
+    // 배지는 note가 있을 때만 생기므로, 시트는 하이라이트 선택 후 주석 버튼으로 확인
+  }
+  r2.scrollTo({ top: 0 }); await wait(300);
+  const c0 = cardsOf(2)[0];
+  const tn = c0.querySelector('.block .runs').firstChild;
+  const rg = d.createRange(); rg.setStart(tn, 0); rg.setEnd(tn, Math.min(10, tn.nodeValue.length));
+  sel.removeAllRanges(); sel.addRange(rg);
+  d.dispatchEvent(new w.Event('selectionchange'));
+  await wait(300);
+  const tb2 = d.querySelector('.sel-toolbar');
+  if (tb2) tb2.querySelector('[data-act="note"]').click();
+  await wait(500);
+  const sheetOpen = d.getElementById('sheetRoot').classList.contains('open');
+  const ta = d.querySelector('.note-input');
+  if (ta) {
+    ta.value = '테스트 메모';
+    ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+    d.querySelector('#noteSave').click();
+    await wait(500);
+  }
+  noteOk = sheetOpen && !d.getElementById('sheetRoot').classList.contains('open') &&
+    !!d.querySelector('.hl-badge');
+  log('주석 시트 → 저장', noteOk, 'sheet=' + sheetOpen + ' badge=' + !!d.querySelector('.hl-badge'));
+
+  // 13) JS 오류
+  log('런타임 오류 없음', errors.length === 0, errors.join(' | '));
+
+  render();
+  out.setAttribute('data-done', '1');
+})();
+</script>
+</body>
+</html>
