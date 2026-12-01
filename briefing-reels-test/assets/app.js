@@ -307,6 +307,8 @@
         for (const card of c.cards || []) {
           entry.cards.push({
             ...card,
+            id: day.date + '#' + card.id,
+            baseId: card.id,
             date: day.date,
             weekday: day.weekday,
             pageId: day.pageId,
@@ -839,6 +841,7 @@
   }
 
   async function syncStar(card, cat, on) {
+    if (STATIC_HOST) return;
     try {
       const payload = {
         kind: 'star',
@@ -1058,6 +1061,10 @@
   }
 
   async function syncHighlight(hl, action) {
+    if (STATIC_HOST) {
+      toast('이 기기에 저장했어요');
+      return;
+    }
     try {
       const r = await api('/api/annotate', {
         method: 'POST',
@@ -1090,6 +1097,7 @@
   }
 
   async function syncAnnotations() {
+    if (STATIC_HOST) return;
     // 노션에 저장된 하이라이트를 끌어와 병합 (있는 경우만)
     for (const day of state.days.slice(0, 3)) {
       if (!day.pageId || day.pageId.startsWith('sample-')) continue;
@@ -1284,13 +1292,15 @@
     showToolbar(rect);
   }, 90);
 
-  function applyFromSelection(color, note) {
-    if (!pending) return;
-    const { blockEl, start, end, quote } = pending;
+  function applyFromSelection(color, note, target) {
+    const t = target || pending;
+    if (!t) return;
+    const { blockEl, start, end, quote } = t;
     state.lastColor = color;
     addHighlight({ blockEl, start, end, quote, color, note });
     const s = window.getSelection();
     if (s) s.removeAllRanges();
+    pending = null;
     hideToolbar();
     toast(`${COLOR_NAME[color]} 형광펜 · ${note ? '메모도 저장했어요' : '기기에 저장했어요'}`);
   }
@@ -1399,7 +1409,12 @@
               updateHighlight(hl);
               toast('메모를 저장했어요');
             } else {
-              applyFromSelection(picked, note);
+              applyFromSelection(picked, note, {
+                blockEl: opts.blockEl,
+                start: opts.start,
+                end: opts.end,
+                quote: opts.quote,
+              });
             }
             closeSheet();
           });

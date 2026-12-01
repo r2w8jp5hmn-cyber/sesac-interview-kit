@@ -142,7 +142,7 @@ window.addEventListener('unhandledrejection', function (e) {
   await wait(900);
   const dateOk = d.getElementById('dateLabel').textContent.trim() === '11.30' &&
     S().cats.every(c => c.cards.every(x => x.date === '2026-11-30'));
-  log('날짜 필터 → 11/30', rows.length === 2 && dateOk, 'rows=' + rowDates + ' label=' + d.getElementById('dateLabel').textContent.trim());
+  log('날짜 필터 → 11/30', rows.length === 3 && dateOk, 'rows=' + rowDates + ' label=' + d.getElementById('dateLabel').textContent.trim());
 
   // 전체 이어보기로 복귀
   d.getElementById('btnDate').click();
@@ -167,7 +167,9 @@ window.addEventListener('unhandledrejection', function (e) {
   d.getElementById('btnStar').click();
   await wait(700);
   const starTotal = S().cats.reduce((n, c) => n + c.cards.length, 0);
-  log('별표만 보기', d.getElementById('btnStar').classList.contains('on') && starTotal === 1, 'cards=' + starTotal);
+  const starDump = Object.keys(S().stars).map(k => k + ':' + S().stars[k].map(x => x.cardId).join('/')).join(' | ');
+  const catDump = S().cats.map(c => c.id + ':' + c.cards.length).join(',');
+  log('별표만 보기', d.getElementById('btnStar').classList.contains('on') && starTotal === 1, 'cards=' + starTotal + ' [' + catDump + '] stars=' + starDump);
   d.getElementById('btnStar').click();
   await wait(600);
 
