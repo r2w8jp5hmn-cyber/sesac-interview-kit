@@ -11,7 +11,7 @@
 </style>
 </head>
 <body>
-<iframe id="fr" src="./index.html"></iframe>
+<iframe id="fr"></iframe>
 <pre id="out">running…</pre>
 <script>
 window.addEventListener('error', function (e) {
@@ -42,6 +42,7 @@ window.addEventListener('unhandledrejection', function (e) {
   try { localStorage.clear(); } catch (e) {}
 
   const fr = document.getElementById('fr');
+  fr.src = './index.html?t=' + Date.now();   // HTML 캐시 우회 (GitHub Pages 10분 캐시)
   const w = fr.contentWindow;
   let d = fr.contentDocument;
   const errors = [];
