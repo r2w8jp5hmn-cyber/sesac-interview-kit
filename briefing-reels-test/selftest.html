@@ -53,6 +53,7 @@ window.addEventListener('unhandledrejection', function (e) {
     await wait(150); tries++;
     d = fr.contentDocument;
   }
+  d = fr.contentDocument;
   const S = () => w.__br.state;
   if (!w.__br || !S().cats.length) { log('boot', false, 'app did not boot (' + tries + ')'); return; }
   log('boot', S().cats.length === 7 && S().days.length === 2, 'cats=' + S().cats.length + ' days=' + S().days.length);
