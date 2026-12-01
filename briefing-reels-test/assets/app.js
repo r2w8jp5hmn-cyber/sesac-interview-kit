@@ -307,8 +307,8 @@
         for (const card of c.cards || []) {
           entry.cards.push({
             ...card,
-            id: day.date + '#' + card.id,
-            baseId: card.id,
+            id: day.date + '#' + c.id + '-' + card.id,
+            baseId: c.id + '-' + card.id,
             date: day.date,
             weekday: day.weekday,
             pageId: day.pageId,
