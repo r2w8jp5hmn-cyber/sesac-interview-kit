@@ -193,25 +193,35 @@
 
   async function fetchBriefing(params = {}) {
     const qs = new URLSearchParams(params).toString();
-    return api('/api/briefing' + (qs ? '?' + qs : ''), { timeout: 20000 });
+    return api('/api/briefing' + (qs ? '?' + qs : ''), { timeout: 12000 });
+  }
+
+  const STATIC_HOST =
+    location.protocol === 'file:' || /(^|\.)github\.io$/.test(location.hostname);
+
+  async function loadSampleOrCache() {
+    try {
+      const res = await fetch('./data/sample-briefing.json', { cache: 'no-cache' });
+      if (res.ok) return await res.json();
+    } catch (e) {
+      /* 무시 */
+    }
+    const cached = lsGet(LS.data, null);
+    if (cached && cached.days) return cached;
+    return null;
   }
 
   async function loadData({ refresh = false } = {}) {
     el.btnRefresh.classList.add('spin');
     let data = null;
-    try {
-      data = await fetchBriefing({ days: '7', ...(refresh ? { refresh: '1' } : {}) });
-    } catch (e) {
-      // 정적 호스팅(GitHub Pages) 등 API 가 없을 때 → 내장 샘플
+    if (STATIC_HOST) {
+      data = await loadSampleOrCache();
+    } else {
       try {
-        const res = await fetch('./data/sample-briefing.json', { cache: 'no-cache' });
-        if (res.ok) data = await res.json();
-      } catch (e2) {
-        /* 무시 */
-      }
-      if (!data) {
-        const cached = lsGet(LS.data, null);
-        if (cached && cached.days) data = cached;
+        data = await fetchBriefing({ days: '7', ...(refresh ? { refresh: '1' } : {}) });
+      } catch (e) {
+        // API 가 없거나 실패 → 내장 샘플 / 마지막 캐시
+        data = await loadSampleOrCache();
       }
     }
     el.btnRefresh.classList.remove('spin');
