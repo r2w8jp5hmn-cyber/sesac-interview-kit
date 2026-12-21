@@ -1,0 +1,1987 @@
+<!doctype html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="description" content="새싹 금천캠퍼스 반경 1km 제로페이·비플식권 점심 맛집 지도 — 수강생이 남긴 확인 기록과 한줄 메모">
+<title>새싹 금천 식권 맛집 지도</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f2f3f5;
+    --card: #ffffff;
+    --field-bg: #ffffff;
+    --fill: rgba(17, 17, 17, .055);
+    --fill-2: rgba(17, 17, 17, .12);
+    --label: #111111;
+    --label-2: #5d6470;
+    --label-3: #969ba5;
+    --cta: #222222;
+    --cta-fg: #ffffff;
+    --cta-soft: #e4e6ea;
+    --cta-soft-fg: #1f2329;
+    --nav-bg: rgba(242, 243, 245, .88);
+    --nav-solid: #f2f3f5;
+    --sheet-bg: #f2f3f5;
+    --sheet-card: #ffffff;
+    --scrim: rgba(17, 17, 17, .38);
+    --shadow: 0 10px 34px rgba(17, 17, 17, .16);
+    --focus-ring: rgba(17, 17, 17, .12);
+    --toast-bg: #1c1c1e;
+    --toast-fg: #f6f7f8;
+    --toast-tint: #ffffff;
+    --row-line: rgba(17, 17, 17, .05);
+    --chip-on-card: rgba(255, 255, 255, .6);
+    /* 상태 파스텔 톤 (r g b) — 색은 매장 상태 구분에만 쓴다 */
+    --c-g-bg: 232 243 234;
+    --c-g-dot: 47 115 85;
+    --c-g-ink: 28 94 54;
+    --c-g-swipe: 201 230 210;
+    --c-b-bg: 235 241 251;
+    --c-b-dot: 37 99 235;
+    --c-b-ink: 27 76 145;
+    --c-y-bg: 250 242 223;
+    --c-y-dot: 179 117 44;
+    --c-y-ink: 110 74 0;
+    --c-r-bg: 250 235 234;
+    --c-r-dot: 191 64 56;
+    --c-r-ink: 143 38 41;
+    --c-r-swipe: 243 203 200;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e1015;
+      --card: #161a20;
+      --field-bg: #1c2129;
+      --fill: rgba(255, 255, 255, .06);
+      --fill-2: rgba(255, 255, 255, .14);
+      --label: #f2f3f5;
+      --label-2: #98a0ab;
+      --label-3: #6f7885;
+      --cta: #2f3540;
+      --cta-fg: #f2f3f5;
+      --cta-soft: #1c2129;
+      --cta-soft-fg: #d8dce2;
+      --nav-bg: rgba(14, 16, 21, .86);
+      --nav-solid: #0e1015;
+      --sheet-bg: #0e1015;
+      --sheet-card: #161a20;
+      --scrim: rgba(0, 0, 0, .6);
+      --shadow: 0 10px 34px rgba(0, 0, 0, .55);
+      --focus-ring: rgba(255, 255, 255, .16);
+      --toast-bg: #2a2f38;
+      --toast-fg: #f2f3f5;
+      --toast-tint: #ffffff;
+      --row-line: rgba(255, 255, 255, .06);
+      --chip-on-card: rgba(255, 255, 255, .09);
+      --c-g-bg: 22 42 32;
+      --c-g-dot: 94 207 164;
+      --c-g-ink: 142 217 174;
+      --c-g-swipe: 31 59 44;
+      --c-b-bg: 22 35 58;
+      --c-b-dot: 96 165 250;
+      --c-b-ink: 156 195 255;
+      --c-y-bg: 44 36 19;
+      --c-y-dot: 224 163 90;
+      --c-y-ink: 232 200 119;
+      --c-r-bg: 44 26 27;
+      --c-r-dot: 255 107 99;
+      --c-r-ink: 255 170 164;
+      --c-r-swipe: 64 37 39;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  html, body { min-height: 100vh; min-height: 100dvh; }
+  body {
+    background: var(--bg);
+    color: var(--label);
+    font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  a { color: inherit; }
+  [hidden] { display: none !important; }
+  .glyph { width: 20px; height: 20px; display: inline-block; vertical-align: middle; flex: none; pointer-events: none; }
+
+  #app {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 0 16px calc(40px + env(safe-area-inset-bottom));
+  }
+
+  /* ---------- top ---------- */
+  .top {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    margin: 0 -16px;
+    padding: calc(10px + env(safe-area-inset-top)) 16px 8px;
+    /* 반투명 배경 + 블러(지원 브라우저). 블러 미지원·홈화면 PWA 상태바에서는 아래 @supports 폴백으로 불투명 배경 */
+    background-color: var(--nav-solid);
+    background-color: var(--nav-bg);
+    -webkit-backdrop-filter: saturate(140%) blur(18px);
+    backdrop-filter: saturate(140%) blur(18px);
+    isolation: isolate;
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .top { background-color: var(--nav-solid); }
+  }
+  .toprow { display: flex; align-items: center; gap: 8px; }
+  .nickbtn {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 150px;
+    min-height: 44px;
+    padding: 0 13px;
+    border: none;
+    border-radius: 999px;
+    background: var(--fill);
+    color: var(--label);
+    font-size: 13px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: transform .12s ease-out;
+  }
+  .nickbtn:active { transform: scale(.97); }
+  .nickbtn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nickbtn.empty { color: var(--label-2); }
+
+  /* 상단 오른쪽: 내 찜·가봄 모아보기 토글 */
+  .myfilters { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
+  .mybtn {
+    appearance: none;
+    -webkit-appearance: none;
+    flex: none;
+    min-height: 44px;
+    padding: 0 11px;
+    border: none;
+    border-radius: 999px;
+    background: var(--fill);
+    color: var(--label-2);
+    font-size: 13px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    transition: transform .12s ease-out, background-color .15s ease-out, color .15s ease-out;
+  }
+  .mybtn:active { transform: scale(.97); }
+  .mybtn svg.glyph { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .mybtn .mycnt { font-variant-numeric: tabular-nums; opacity: .75; font-weight: 600; }
+  .mybtn.is-fav[aria-pressed="true"] { background: rgb(var(--c-r-bg)); color: rgb(var(--c-r-ink)); font-weight: 700; }
+  .mybtn.is-vis[aria-pressed="true"] { background: rgb(var(--c-g-bg)); color: rgb(var(--c-g-ink)); font-weight: 700; }
+  .mybtn.is-fav[aria-pressed="true"] svg.glyph { fill: rgb(var(--c-r-dot) / .28); }
+  .mybtn.is-vis[aria-pressed="true"] svg.glyph { fill: rgb(var(--c-g-dot) / .24); }
+
+  .searchwrap { position: relative; margin-top: 8px; }
+  .searchwrap .glyph { position: absolute; left: 12px; top: 12px; color: var(--label-2); pointer-events: none; }
+  .searchwrap input {
+    width: 100%;
+    height: 44px;
+    padding: 0 44px 0 40px;
+    border: none;
+    border-radius: 10px;
+    background: var(--card);
+    font-size: 15px;
+    outline: none;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+  .searchwrap input::placeholder { color: var(--label-3); }
+  .searchwrap input::-webkit-search-cancel-button { display: none; }
+  .searchwrap:focus-within { box-shadow: 0 0 0 2px var(--focus-ring); border-radius: 10px; }
+  .qclear {
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: 44px;
+    height: 44px;
+    border: none;
+    background: transparent;
+    color: var(--label-2);
+    display: grid;
+    place-items: center;
+  }
+
+  /* ---------- filters ---------- */
+  .filters { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; min-width: 0; }
+  .filters.paused { opacity: .4; pointer-events: none; }
+  .statusrow {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    overflow-x: auto;
+    margin: 0 -16px;
+    padding: 0 16px 2px;
+    min-width: 0;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .statusrow::-webkit-scrollbar { display: none; }
+  .statusrow .chip { flex: none; justify-content: flex-start; }
+  .chip {
+    appearance: none;
+    -webkit-appearance: none;
+    min-height: 40px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 999px;
+    background: var(--fill);
+    color: var(--label-2);
+    font-size: 13px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    transition: transform .12s ease-out, background-color .15s ease-out, color .15s ease-out;
+  }
+  .chip:active { transform: scale(.97); }
+  .chip .cnt { font-size: 12px; font-weight: 600; opacity: .75; }
+  .statusrow .chip[data-st="g"] { --st-bg: var(--c-g-bg); --st-ink: var(--c-g-ink); }
+  .statusrow .chip[data-st="b"] { --st-bg: var(--c-b-bg); --st-ink: var(--c-b-ink); }
+  .statusrow .chip[data-st="y"] { --st-bg: var(--c-y-bg); --st-ink: var(--c-y-ink); }
+  .statusrow .chip[data-st="r"] { --st-bg: var(--c-r-bg); --st-ink: var(--c-r-ink); }
+  .statusrow .chip[aria-pressed="false"] { background: var(--fill); color: var(--label-2); }
+  .statusrow .chip[aria-pressed="true"] { background: rgb(var(--st-bg)); color: rgb(var(--st-ink)); font-weight: 700; }
+  .statusrow .chip[aria-pressed="true"] .cnt { opacity: .85; }
+
+  .row2 {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-width: 0;
+    overflow-x: auto;
+    margin: 0 -16px;
+    padding: 0 16px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .row2::-webkit-scrollbar { display: none; }
+  .seg { display: inline-flex; align-items: center; gap: 14px; min-height: 44px; flex: none; }
+  .seg button {
+    appearance: none;
+    -webkit-appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--label-2);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 0 0 2px;
+    min-height: 44px;
+    border-radius: 0;
+    white-space: nowrap;
+    position: relative;
+    flex: none;
+    transition: transform .12s ease-out;
+  }
+  .seg button:active { transform: scale(.97); }
+  .seg button[aria-pressed="true"] { color: var(--label); font-weight: 800; }
+  .seg button[aria-pressed="true"]::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 6px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--label);
+  }
+  .catscroll {
+    display: flex;
+    gap: 16px;
+    overflow-x: auto;
+    margin: 0 -16px;
+    padding: 0 16px 2px;
+    min-width: 0;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .catscroll::-webkit-scrollbar { display: none; }
+  .catscroll .chip { flex: none; background: transparent; color: var(--label-2); padding: 0 0 2px; min-height: 44px; border-radius: 0; font-weight: 600; position: relative; }
+  .catscroll .chip[aria-pressed="true"] { color: var(--label); font-weight: 800; }
+  .catscroll .chip[aria-pressed="true"]::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 6px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--label);
+  }
+
+  /* ---------- actions ---------- */
+  .actions { display: flex; gap: 8px; margin-top: 8px; }
+  .btn {
+    appearance: none;
+    -webkit-appearance: none;
+    border: none;
+    min-height: 46px;
+    padding: 0 16px;
+    border-radius: 12px;
+    background: var(--cta-soft);
+    color: var(--cta-soft-fg);
+    font-size: 14.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    text-decoration: none;
+    transition: transform .12s ease-out, opacity .12s ease-out;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { background: var(--cta); color: var(--cta-fg); }
+  .btn.secondary { background: var(--cta-soft); color: var(--cta-soft-fg); }
+  .btn.gray { background: var(--fill); color: var(--label); }
+  .btn.wide { width: 100%; }
+  .actions .btn { min-height: 48px; }
+  .actions .btn.primary { flex: 1.5; }
+  .actions .btn.secondary { flex: 1; }
+
+  /* ---------- top5 ---------- */
+  .top5 { margin-top: 18px; }
+  .top5 h2 { margin: 0 2px; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+  .top5empty { margin: 8px 2px 0; font-size: 13px; color: var(--label-2); line-height: 1.55; }
+  .top5scroll {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    margin: 0 -16px;
+    padding: 10px 16px 4px;
+    min-width: 0;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .top5scroll::-webkit-scrollbar { display: none; }
+  .t5card {
+    flex: none;
+    width: 144px;
+    border: none;
+    border-radius: 12px;
+    background: var(--card);
+    padding: 11px 12px;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 68px;
+    transition: transform .12s ease-out;
+  }
+  .t5card:active { transform: scale(.97); }
+  .t5top { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--label-2); }
+  .t5rank { font-weight: 700; color: var(--label-2); }
+  .t5name { font-size: 14.5px; font-weight: 700; color: var(--label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .t5meta { font-size: 12px; color: var(--label-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ---------- list ---------- */
+  .listhead { margin: 20px 2px 8px; display: flex; flex-direction: column; gap: 2px; }
+  .summary { font-size: 13px; color: var(--label-2); font-weight: 600; }
+  .swipehint { font-size: 11.5px; color: var(--label-2); font-weight: 500; letter-spacing: -0.01em; }
+  .list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--card);
+  }
+
+  .swipe {
+    position: relative;
+    overflow: hidden;
+    background: var(--card);
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  /* 구분선은 행 사이 틈이 아니라 카드 자기 배경 위에 그린다 — 이전 행 레이어의 서브픽셀 경계에 따라 선이 진하거나 연해지지 않게 */
+  .swipe + .swipe .row-card { border-top: 1px solid var(--row-line); }
+  .sw-bg {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .sw-bg.sw-g { justify-content: flex-end; padding-right: 12px; background: rgb(var(--c-g-swipe)); }
+  .sw-bg.sw-r { justify-content: flex-start; padding-left: 12px; background: rgb(var(--c-r-swipe)); }
+  .sw-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 10px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    transition: background-color .15s ease-out, color .15s ease-out;
+  }
+  .sw-g .sw-label { color: rgb(var(--c-g-ink)); transform-origin: right center; }
+  .sw-r .sw-label { color: rgb(var(--c-r-ink)); transform-origin: left center; }
+  .sw-label .arr { font-size: 15px; font-weight: 800; line-height: 1; }
+  .swipe.armed .sw-g .sw-label { background: rgb(var(--c-g-ink)); color: rgb(var(--c-g-bg)); }
+  .swipe.armed .sw-r .sw-label { background: rgb(var(--c-r-ink)); color: rgb(var(--c-r-bg)); }
+
+  .row-card {
+    position: relative;
+    z-index: 1;
+    padding: 12px 14px 12px;
+    touch-action: pan-y;
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .row-card.s-g { background-color: rgb(var(--c-g-bg)); }
+  .row-card.s-b { background-color: rgb(var(--c-b-bg)); }
+  .row-card.s-y { background-color: rgb(var(--c-y-bg)); }
+  .row-card.s-r { background-color: rgb(var(--c-r-bg)); }
+
+  .mline1 { display: flex; align-items: center; gap: 8px; }
+  .mname { flex: 1; min-width: 0; font-size: 15.5px; font-weight: 700; letter-spacing: -0.015em; line-height: 1.35; color: var(--label); }
+  .thumb {
+    appearance: none;
+    -webkit-appearance: none;
+    flex: none;
+    height: 44px;
+    min-width: 54px;
+    margin: -12px -8px -12px 0;
+    padding: 0 8px;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--label);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font-size: 12.5px;
+    font-weight: 600;
+    transition: transform .12s ease-out;
+  }
+  .thumb:active { transform: scale(.94); }
+  .thumb .tic { font-size: 14px; }
+  .thumb[aria-pressed="true"] { background: var(--chip-on-card); font-weight: 700; }
+  .thumb[aria-pressed="false"] .tcnt { opacity: .65; }
+
+  /* 행 오른쪽 얇은 선 아이콘: ♡ 찜 · ✓ 가봤어요 (누르면 은은하게 채워짐) */
+  .icbtn {
+    appearance: none;
+    -webkit-appearance: none;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    margin: -12px -6px -12px 0;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--label-3);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform .12s ease-out, background-color .15s ease-out, color .15s ease-out;
+  }
+  .icbtn:active { transform: scale(.94); }
+  .icbtn svg.glyph { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .icbtn[aria-pressed="true"] { background: var(--chip-on-card); color: var(--label-2); }
+  .icbtn.ic-fav[aria-pressed="true"] svg.glyph { color: rgb(var(--c-r-ink)); fill: rgb(var(--c-r-dot) / .30); }
+  .icbtn.ic-vis[aria-pressed="true"] svg.glyph { color: rgb(var(--c-g-ink)); fill: rgb(var(--c-g-dot) / .26); }
+
+  .msub { margin-top: 1px; font-size: 13px; color: var(--label-2); display: flex; align-items: center; gap: 6px; line-height: 1.5; min-width: 0; }
+  .mmeta { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
+  .mmeta .sep { opacity: .6; }
+  .maplink {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 44px;
+    margin: -12px -6px -12px -4px;
+    padding: 0 6px;
+    border-radius: 0;
+    background: transparent;
+    color: var(--label);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    white-space: nowrap;
+    flex: none;
+    transition: opacity .12s;
+  }
+  .maplink:active { opacity: .5; }
+  .maplink .glyph { width: 14px; height: 14px; }
+
+  .mlog { margin-top: 6px; font-size: 12.5px; color: var(--label-2); display: flex; align-items: center; gap: 6px; line-height: 1.45; min-width: 0; }
+  .mlog span.t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .mmemo { margin-top: 2px; font-size: 12.5px; color: var(--label-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .empty { padding: 28px 10px; text-align: center; color: var(--label-2); font-size: 14px; line-height: 1.6; }
+  .more {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 100%;
+    min-height: 48px;
+    margin-top: 2px;
+    border: none;
+    background: transparent;
+    color: var(--label-2);
+    font-size: 13.5px;
+    font-weight: 600;
+    border-radius: 12px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    transition: transform .12s ease-out;
+  }
+  .more:active { transform: scale(.98); }
+  .footnote { margin: 16px 2px 0; font-size: 12px; color: var(--label-2); line-height: 1.65; }
+
+  /* ---------- sheet ---------- */
+  #sheetRoot { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; }
+  .sheet-backdrop { position: absolute; inset: 0; background: var(--scrim); animation: fadeIn .18s ease-out; }
+  .sheet-panel {
+    position: relative;
+    width: min(100%, 560px);
+    max-height: 92vh;
+    max-height: 92dvh;
+    overflow-y: auto;
+    background: var(--sheet-bg);
+    border-radius: 18px 18px 0 0;
+    box-shadow: var(--shadow);
+    padding: 0 18px calc(26px + env(safe-area-inset-bottom));
+    animation: slideUp .24s cubic-bezier(.22, 1, .36, 1);
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  .sheet-panel::before {
+    content: "";
+    display: block;
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--fill-2);
+    margin: 8px auto 2px;
+  }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes slideUp { from { transform: translateY(26px); opacity: .4; } to { transform: none; opacity: 1; } }
+  .sheettop { display: flex; align-items: center; justify-content: space-between; min-height: 48px; margin: 0 -6px 0 0; }
+  .sheettitle { font-size: 14px; font-weight: 600; color: var(--label-2); }
+  .closebtn {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 44px;
+    height: 44px;
+    border: none;
+    border-radius: 999px;
+    background: var(--fill);
+    color: var(--label-2);
+    display: grid;
+    place-items: center;
+    transition: transform .12s ease-out;
+  }
+  .closebtn:active { transform: scale(.94); }
+
+  .dstat { display: inline-flex; align-items: center; padding: 5px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; }
+  .dstat.s-g { background: rgb(var(--c-g-bg)); color: rgb(var(--c-g-ink)); }
+  .dstat.s-b { background: rgb(var(--c-b-bg)); color: rgb(var(--c-b-ink)); }
+  .dstat.s-y { background: rgb(var(--c-y-bg)); color: rgb(var(--c-y-ink)); }
+  .dstat.s-r { background: rgb(var(--c-r-bg)); color: rgb(var(--c-r-ink)); }
+  .dname { margin: 10px 0 2px; font-size: 25px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.25; text-wrap: balance; }
+  .dmeta { margin: 0; font-size: 14px; color: var(--label-2); }
+  .daddr { margin: 2px 0 0; font-size: 14px; color: var(--label-2); }
+  .dmemo { margin: 4px 0 0; font-size: 14px; color: var(--label-2); }
+  .dlinks { display: flex; align-items: stretch; gap: 8px; margin: 14px 0 0; }
+  .dlinks .btn.primary { flex: 1; min-width: 0; min-height: 48px; }
+  .dnote { margin: 8px 2px 0; font-size: 12.5px; color: var(--label-2); line-height: 1.55; }
+  .editbtn { flex: none; padding: 0 14px; font-size: 13.5px; font-weight: 600; background: var(--fill); color: var(--label-2); min-height: 48px; }
+  .phonelink { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; min-height: 44px; padding: 0 2px; color: var(--label); font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+  .phonelink:active { opacity: .55; }
+  .gap8 { margin-top: 8px; }
+  .dlikewrap { margin-top: 14px; }
+  .btn.likebtn { width: 100%; min-height: 48px; background: var(--sheet-card); color: var(--label); font-size: 15px; font-weight: 600; }
+  .btn.likebtn[aria-pressed="true"] { background: var(--cta); color: var(--cta-fg); font-weight: 700; }
+  .btn.likebtn .tcnt { font-size: 14px; opacity: .7; font-weight: 600; }
+  .dmyrow { display: flex; gap: 8px; margin-top: 8px; }
+  .btn.mybtn2 { flex: 1; min-width: 0; min-height: 46px; background: var(--sheet-card); color: var(--label-2); font-size: 14px; font-weight: 600; }
+  .btn.mybtn2 svg.glyph { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .btn.mybtn2[aria-pressed="true"] { background: var(--cta-soft); color: var(--label); font-weight: 700; }
+  .btn.mybtn2.is-fav[aria-pressed="true"] svg.glyph { color: rgb(var(--c-r-ink)); fill: rgb(var(--c-r-dot) / .30); }
+  .btn.mybtn2.is-vis[aria-pressed="true"] svg.glyph { color: rgb(var(--c-g-ink)); fill: rgb(var(--c-g-dot) / .26); }
+
+  .sec { margin-top: 22px; }
+  .sec > h3 { margin: 0 2px 8px; font-size: 12.5px; font-weight: 700; color: var(--label-2); letter-spacing: 0; }
+  .hint { margin: 0 2px 10px; font-size: 13px; color: var(--label-2); line-height: 1.55; }
+  .emptyline { margin: 0 2px; font-size: 13px; color: var(--label-2); line-height: 1.55; }
+  .group { background: var(--sheet-card); border-radius: 12px; padding: 2px 14px; }
+
+  .logrow { padding: 8px 0; }
+  .logline { display: flex; align-items: center; gap: 6px; font-size: 13.5px; flex-wrap: wrap; line-height: 1.45; min-height: 28px; }
+  .logline b { font-weight: 700; }
+  .logline .quiet { color: var(--label-2); }
+  .logline .when { margin-left: auto; color: var(--label-2); font-size: 12px; }
+  .logdel {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 44px;
+    height: 44px;
+    margin: -10px -12px -10px -2px;
+    border: none;
+    background: transparent;
+    color: var(--label-2);
+    display: grid;
+    place-items: center;
+    border-radius: 999px;
+    flex: none;
+    transition: transform .12s ease-out;
+  }
+  .logdel:active { transform: scale(.92); color: var(--label); }
+  .lognote { margin: 2px 0 0 0; font-size: 13.5px; color: var(--label); }
+
+  .revrow { padding: 9px 0; }
+  .revhead { display: flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--label-2); }
+  .revhead b { color: var(--label); font-size: 13.5px; font-weight: 700; }
+  .revhead .when { margin-left: auto; }
+  .revtext { margin: 3px 0 0; font-size: 14.5px; line-height: 1.55; }
+
+  .field {
+    width: 100%;
+    min-height: 46px;
+    padding: 11px 13px;
+    border: none;
+    border-radius: 10px;
+    background: var(--field-bg);
+    color: var(--label);
+    font-size: 15px;
+    line-height: 1.4;
+    outline: none;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+  textarea.field { resize: vertical; display: block; min-height: 64px; }
+  .field::placeholder { color: var(--label-3); }
+  .field:focus { box-shadow: 0 0 0 2px var(--focus-ring); }
+  select.field { padding-right: 40px; }
+  .selectwrap { position: relative; }
+  .selectwrap .glyph { position: absolute; right: 12px; top: 13px; color: var(--label-2); pointer-events: none; }
+
+  .formrow { margin-top: 16px; }
+  .formrow > label { display: block; font-size: 13px; font-weight: 600; color: var(--label-2); margin: 0 2px 7px; }
+  .formhint { margin: 7px 2px 0; font-size: 12.5px; color: var(--label-2); line-height: 1.5; }
+  .pick2 { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  @media (min-width: 430px) { .pick2 { grid-template-columns: 1fr 1fr; } }
+  .statbtn {
+    appearance: none;
+    -webkit-appearance: none;
+    min-height: 48px;
+    padding: 0 14px;
+    border: none;
+    border-radius: 10px;
+    background: var(--field-bg);
+    color: var(--label);
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-align: left;
+    line-height: 1.35;
+    transition: transform .12s ease-out, background-color .15s ease-out;
+  }
+  .statbtn:active { transform: scale(.97); }
+  .statbtn[aria-pressed="true"][data-st="g"] { background: rgb(var(--c-g-bg)); color: rgb(var(--c-g-ink)); font-weight: 700; }
+  .statbtn[aria-pressed="true"][data-st="r"] { background: rgb(var(--c-r-bg)); color: rgb(var(--c-r-ink)); font-weight: 700; }
+
+  .hero {
+    background: linear-gradient(135deg, #14181F 0%, #1B2430 55%, #263649 100%);
+    border-radius: 16px;
+    padding: 22px 18px 20px;
+    color: #FFFFFF;
+    overflow: hidden;
+  }
+  .hero-kicker { margin: 0; font-size: 13px; font-weight: 600; color: rgb(255 255 255 / .82); }
+  .hero-name { margin: 8px 0 4px; font-size: 27px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.2; text-wrap: balance; }
+  .hero-meta { margin: 0; font-size: 14px; color: rgb(255 255 255 / .84); }
+  .hero-status { margin: 12px 0 0; display: inline-flex; align-items: center; font-size: 13px; font-weight: 600; background: rgb(255 255 255 / .16); border-radius: 999px; padding: 6px 12px; }
+  .herolike { margin: 8px 0 0; font-size: 13px; color: rgb(255 255 255 / .84); }
+  .randomhint { margin: 14px 2px 0; font-size: 13px; color: var(--label-2); }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(24px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    z-index: 90;
+    width: max-content;
+    max-width: min(92vw, 480px);
+    background: var(--toast-bg);
+    color: var(--toast-fg);
+    font-size: 14px;
+    font-weight: 500;
+    padding: 11px 18px;
+    border-radius: 999px;
+    box-shadow: 0 8px 28px rgb(0 0 0 / .22);
+    text-align: center;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .toast.has-act { padding: 4px 6px 4px 18px; pointer-events: auto; }
+  .toast > span { min-width: 0; }
+  .toast-act {
+    appearance: none;
+    -webkit-appearance: none;
+    border: none;
+    background: rgb(255 255 255 / .14);
+    color: var(--toast-tint);
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 700;
+    flex: none;
+    white-space: nowrap;
+    transition: transform .12s ease-out;
+  }
+  .toast-act:active { transform: scale(.96); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="glyph-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.8 20c.9-3.4 3.7-5.4 7.2-5.4s6.3 2 7.2 5.4"/></symbol>
+    <symbol id="glyph-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+    <symbol id="glyph-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="glyph-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="glyph-map-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.1 7-11.5A7 7 0 0 0 5 9.5C5 14.9 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+    <symbol id="glyph-phone" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M6.6 10.8c1.5 2.9 3.8 5.2 6.7 6.7l2.2-2.2c.3-.3.7-.4 1.1-.3 1.2.4 2.4.6 3.7.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.7 21 3 13.3 3 4c0-.6.4-1 1-1h3.4c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.7.1.4 0 .8-.3 1.1l-2.1 2z"/></symbol>
+    <symbol id="glyph-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5.5M14 11v5.5"/></symbol>
+    <symbol id="glyph-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="glyph-heart" viewBox="0 0 24 24"><path d="M12 20.1s-7.1-4.3-7.1-9.9A4.1 4.1 0 0 1 12 7.4a4.1 4.1 0 0 1 7.1 2.8c0 5.6-7.1 9.9-7.1 9.9z"/></symbol>
+    <symbol id="glyph-check" viewBox="0 0 24 24"><path d="M5 12.6l4.4 4.4L19 7.4"/></symbol>
+  </defs>
+</svg>
+<div id="app">
+  <header class="top">
+    <div class="toprow">
+      <button id="nickBtn" class="nickbtn empty" type="button" aria-label="닉네임 설정">
+        <svg class="glyph" aria-hidden="true"><use href="#glyph-user"></use></svg><span id="nickLabel">닉네임 입력</span>
+      </button>
+      <div class="myfilters" role="group" aria-label="내 모아보기">
+        <button id="favBtn" class="mybtn is-fav" type="button" aria-pressed="false" aria-label="찜한 곳만 모아보기">
+          <svg class="glyph" aria-hidden="true"><use href="#glyph-heart"></use></svg><span>찜</span><span class="mycnt" id="favCount">0</span>
+        </button>
+        <button id="visitedBtn" class="mybtn is-vis" type="button" aria-pressed="false" aria-label="가본 곳만 모아보기">
+          <svg class="glyph" aria-hidden="true"><use href="#glyph-check"></use></svg><span>가봄</span><span class="mycnt" id="visitedCount">0</span>
+        </button>
+      </div>
+    </div>
+    <div class="searchwrap">
+      <svg class="glyph" aria-hidden="true"><use href="#glyph-search"></use></svg>
+      <input id="q" type="search" placeholder="매장명·주소 검색" autocomplete="off" enterkeyhint="search" aria-label="매장 검색">
+      <button id="qClear" class="qclear" type="button" aria-label="검색어 지우기" hidden>
+        <svg class="glyph" aria-hidden="true"><use href="#glyph-x"></use></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section class="filters" id="filters" aria-label="필터">
+      <div class="statusrow" id="statusChips"></div>
+      <div class="row2">
+        <div class="seg" id="sortSeg" role="group" aria-label="정렬"></div>
+        <div class="seg" id="radiusSeg" role="group" aria-label="거리 반경"></div>
+      </div>
+      <div class="catscroll" id="catChips" role="group" aria-label="카테고리"></div>
+    </section>
+
+    <div class="actions">
+      <button id="randomBtn" class="btn primary" type="button">🎲 오늘 점심 랜덤 뽑기</button>
+      <button id="addBtn" class="btn secondary" type="button">
+        <svg class="glyph" aria-hidden="true"><use href="#glyph-plus"></use></svg>매장 추가
+      </button>
+    </div>
+
+    <section class="top5" id="top5" aria-label="맛있어요 TOP 5"></section>
+
+    <div class="listhead">
+      <span id="summary" class="summary"></span>
+      <div class="swipehint">← 밀어서 성공 · 밀어서 거절 →</div>
+    </div>
+    <ul id="list" class="list"></ul>
+    <div id="empty" class="empty" hidden></div>
+    <button id="moreBtn" class="more" type="button" hidden>더 보기</button>
+    <p class="footnote">목록의 가게 카드를 왼쪽으로 밀면 결제 성공, 오른쪽으로 밀면 결제 거절로 기록돼요. 카드 색은 최신 확인 결과의 상태이고, 초기 데이터는 제로페이 가맹점 찾기(2026-12-21 수집) 기준 캠퍼스 반경 1km 이내 매장이에요.</p>
+  </main>
+</div>
+
+<div id="sheetRoot" hidden>
+  <div class="sheet-backdrop" id="sheetBackdrop"></div>
+  <div class="sheet-panel" id="sheetPanel" role="dialog" aria-modal="true">
+    <div class="sheet-inner" id="sheetInner"></div>
+  </div>
+</div>
+<div id="toast" class="toast" hidden></div>
+
+
+<script>
+(function () {
+  'use strict';
+
+  var DEFAULT_CATS = ['한식', '중식', '일식', '양식', '분식·간편식', '치킨·피자', '주점', '카페·제과'];
+  var ST = {
+    g: { short: '비플식권 성공' },
+    b: { short: '제로페이 결제' },
+    y: { short: '가맹점 등록' },
+    r: { short: '결제 거절' }
+  };
+  var STATUS_ORDER = ['g', 'b', 'y', 'r'];
+  var STATUS_RANK = { g: 0, b: 1, y: 2, r: 3 };
+  var RADII = [[300, '300m'], [500, '500m'], [1000, '1km']];
+  var SORTS = [['dist', '거리순'], ['rec', '추천순'], ['cat', '카테고리순']];
+  var RANDOM_EXCLUDE = ['주점', '카페·제과'];   // 랜덤 뽑기는 식사 가능한 음식점만
+
+  var S = {
+    cats: DEFAULT_CATS.slice(),
+    campus: null,
+    M: [],
+    byId: new Map(),
+    dyn: {},
+    radius: 1000,
+    cat: -1,
+    sort: 'dist',
+    show: { g: true, b: true, y: false, r: false },
+    q: '',
+    page: 40,
+    nick: '',
+    my: { thumb: new Set() },
+    favs: new Set(),          // 내 찜 (이 기기 localStorage 전용)
+    visited: new Set(),       // 내 가봤어요 (이 기기 localStorage 전용)
+    mode: null,               // null | 'fav' | 'visited' — 상단 모아보기 토글
+    loaded: false,
+    v: ''
+  };
+  try { S.nick = localStorage.getItem('sesac_meal_nick') || ''; } catch (e) { S.nick = ''; }
+  // 이 기기(브라우저)를 구분하는 고유 키 — 내 👍·내 기록 삭제 권한 추적용. localStorage 에 보관
+  var UID = '';
+  try { UID = localStorage.getItem('sesac_meal_uid') || ''; } catch (e) { UID = ''; }
+  if (!UID) {
+    try {
+      UID = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
+    } catch (e) { UID = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12); }
+    try { localStorage.setItem('sesac_meal_uid', UID); } catch (e) {}
+  }
+  // 찜·가봤어요 — 개인 기록이라 서버 DB에 섞지 않고 이 기기 localStorage 에만 저장한다
+  var FAV_KEY = 'sesac_meal_favs';
+  var VIS_KEY = 'sesac_meal_visited';
+  function loadIdSet(key) {
+    var out = new Set();
+    try {
+      var a = JSON.parse(localStorage.getItem(key) || '[]');
+      if (Array.isArray(a)) a.forEach(function (x) { var n = Number(x); if (isFinite(n)) out.add(n); });
+    } catch (e) {}
+    return out;
+  }
+  function saveIdSet(key, set) {
+    try { localStorage.setItem(key, JSON.stringify(Array.from(set))); } catch (e) {}
+  }
+  S.favs = loadIdSet(FAV_KEY);
+  S.visited = loadIdSet(VIS_KEY);
+  function toggleMy(kind, id) {
+    var isFav = kind === 'fav';
+    var set = isFav ? S.favs : S.visited;
+    if (set.has(id)) set.delete(id); else set.add(id);
+    saveIdSet(isFav ? FAV_KEY : VIS_KEY, set);
+  }
+
+  var AD = { status: 'g' };                              // 매장 추가 시트 임시 상태
+  var R = { id: null };                                  // 랜덤 뽑기 결과 id
+  var sheetKind = null;
+  var sheetMerchantId = null;
+  var sheetKey = '';
+  var nickPending = null;
+  var nickReturn = null;
+  var toastTimer = null;
+  var suppressClick = false;
+
+  // 네이버 지도 링크 — 초기 765곳 + 새로 추가한 매장 모두 매장명·주소로 바로 검색되는 링크를 만든다.
+  function naverMapUrl(m) {
+    var q = (m.name + ' ' + (m.addr || '금천구')).replace(/\s+/g, ' ').trim();
+    return 'https://m.map.naver.com/search?query=' + encodeURIComponent(q);
+  }
+  function anchorFor(m) {
+    var d = S.dyn[String(m.id)];
+    var a = document.createElement('a');
+    a.setAttribute('target', '_blank');
+    a.setAttribute('rel', 'noopener noreferrer');
+    a.setAttribute('href', (d && d.mu) ? String(d.mu).replace(/ /g, '%20') : naverMapUrl(m));
+    return a;
+  }
+  function paintAnchor(a, cls, label, iconSize, aria) {
+    a.className = cls;
+    a.textContent = '';
+    a.appendChild(glyph('map-pin', iconSize));
+    a.appendChild(document.createTextNode(label));
+    if (aria) a.setAttribute('aria-label', aria); else a.removeAttribute('aria-label');
+  }
+  function dynOf(id) { return S.dyn[String(id)] || {}; }
+  function thumbs(id) { var d = S.dyn[String(id)]; return (d && d.k) ? d.k : 0; }
+  function logsOf(id) { var d = S.dyn[String(id)]; return (d && d.lg) ? d.lg : []; }
+  function reviewsOf(id) { var d = S.dyn[String(id)]; return (d && d.rv) ? d.rv : []; }
+
+  function hideToast() {
+    if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+    $('toast').hidden = true;
+  }
+  function toast(msg, action) {
+    var t = $('toast');
+    t.textContent = '';
+    t.className = 'toast' + (action ? ' has-act' : '');
+    t.appendChild(h('span', { text: msg }));
+    if (action) {
+      t.appendChild(h('button', {
+        class: 'toast-act', type: 'button',
+        onclick: function () { hideToast(); action.fn(); }
+      }, action.label));
+    }
+    t.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, action ? (action.ms || 4500) : 2400);
+  }
+
+  // ---------- data ----------
+  function applyLoad(d) {
+    if (!d || !d.m) return;
+    if (d.cats && d.cats.length) S.cats = d.cats;
+    if (d.campus) S.campus = d.campus;
+    S.dyn = d.dyn || {};
+    S.M = d.m.map(function (a) {
+      return { id: a[0], name: a[1], addr: a[2], cat: a[3], dist: a[4], status: a[5], phone: a[6] || '', base: a[7] || a[5], lat: a[8], lon: a[9] };
+    });
+    S.byId = new Map(S.M.map(function (m) { return [m.id, m]; }));
+    S.loaded = true;
+    if (d.v != null) S.v = String(d.v);
+  }
+  function apiHeaders(extra) {
+    var hd = { 'X-User': UID };
+    if (extra) for (var k in extra) hd[k] = extra[k];
+    return hd;
+  }
+  function post(path, body) {
+    return fetch(path, {
+      method: 'POST',
+      headers: apiHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(body)
+    }).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (j) {
+        if (!j || !j.ok) throw new Error((j && j.error) || '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
+        return j;
+      });
+    });
+  }
+  function loadMe() {
+    return fetch('api/me', { cache: 'no-store', headers: apiHeaders() }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.ok) return;
+      S.my.thumb = new Set(j.thumbs || []);
+    }).catch(function () {});
+  }
+
+  // ---------- 실시간 동기화 (다른 기기·다른 사람의 변경을 내 화면에 반영) ----------
+  var syncReq = null;         // 진행 중인 동기화 요청 (중복 요청 방지)
+  var ANY_DRAG = false;       // 목록 카드를 스와이프하는 중
+  var pendingLoad = null;     // 스와이프 중에 도착한 최신 데이터 (드래그가 끝나면 반영)
+  function applyLiveLoad(d) {
+    applyLoad(d);
+    if (sheetKind) {
+      // 시트에서 입력 중인 내용을 지우지 않도록 시트는 다시 그리지 않고, 뒤의 목록·필터·TOP5·닉네임만 갱신
+      renderNick(); renderFilters(); renderTop5(); renderList();
+    } else {
+      renderAll();
+    }
+  }
+  function refreshFromServer() {
+    if (syncReq) return syncReq;
+    var url = 'api/load' + (S.v ? ('?v=' + encodeURIComponent(S.v)) : '');
+    syncReq = fetch(url, { cache: 'no-store', headers: apiHeaders() }).then(function (r) {
+      return r.ok ? r.json() : null;
+    }).then(function (d) {
+      syncReq = null;
+      if (!d || d.same || !d.m) return d;
+      if (ANY_DRAG) { pendingLoad = d; return d; }
+      applyLiveLoad(d);
+      return d;
+    }).catch(function () { syncReq = null; });
+    return syncReq;
+  }
+  function flushPendingLoad() {
+    if (!ANY_DRAG && pendingLoad) {
+      var d = pendingLoad; pendingLoad = null;
+      applyLiveLoad(d);
+    }
+  }
+
+  // ---------- 내 기록: ♡ 찜 · ✓ 가봤어요 (기기 localStorage) ----------
+  function myIconBtn(kind, m) {
+    var isFav = kind === 'fav';
+    var on = isFav ? S.favs.has(m.id) : S.visited.has(m.id);
+    var name = isFav ? '찜' : '가봤어요';
+    return h('button', {
+      class: 'icbtn ' + (isFav ? 'ic-fav' : 'ic-vis'), type: 'button',
+      'aria-pressed': on ? 'true' : 'false',
+      'aria-label': m.name + ' ' + (on ? name + ' 해제' : name),
+      onclick: function (ev) {
+        ev.stopPropagation();
+        toggleMy(kind, m.id);
+        renderAll();
+      }
+    }, glyph(isFav ? 'heart' : 'check', 19));
+  }
+  function myWideBtn(kind, m) {
+    var isFav = kind === 'fav';
+    var on = isFav ? S.favs.has(m.id) : S.visited.has(m.id);
+    return h('button', {
+      class: 'btn mybtn2 ' + (isFav ? 'is-fav' : 'is-vis'), type: 'button',
+      'aria-pressed': on ? 'true' : 'false',
+      onclick: function (ev) {
+        ev.stopPropagation();
+        toggleMy(kind, m.id);
+        renderAll();
+      }
+    }, glyph(isFav ? 'heart' : 'check', 18), h('span', { text: isFav ? '찜' : '가봤어요' }));
+  }
+  function renderMyBtns() {
+    var fb = $('favBtn'), vb = $('visitedBtn');
+    if (fb) fb.setAttribute('aria-pressed', S.mode === 'fav' ? 'true' : 'false');
+    if (vb) vb.setAttribute('aria-pressed', S.mode === 'visited' ? 'true' : 'false');
+    if ($('favCount')) $('favCount').textContent = String(S.favs.size);
+    if ($('visitedCount')) $('visitedCount').textContent = String(S.visited.size);
+  }
+
+  // ---------- filters ----------
+  function searchActive() { return S.q.trim().length > 0; }
+  function passBase(m) {          // 반경 + 카테고리 (검색 중엔 무시)
+    if (searchActive()) return true;
+    if (m.dist == null) { if (S.radius !== 1000) return false; }
+    else if (m.dist > S.radius) return false;
+    if (S.cat >= 0 && m.cat !== S.cat) return false;
+    return true;
+  }
+  function baseSet() {            // 반경 + 카테고리 + 검색어 (상태 무시) — 칩 카운트용
+    var out = [];
+    var q = norm(S.q);
+    for (var i = 0; i < S.M.length; i++) {
+      var m = S.M[i];
+      if (!passBase(m)) continue;
+      if (q) {
+        if (norm(m.name + ' ' + m.addr).indexOf(q) < 0) continue;
+      }
+      out.push(m);
+    }
+    return out;
+  }
+  function filtered() {
+    var out = [];
+    var sa = searchActive();
+    var q = norm(S.q);
+    for (var i = 0; i < S.M.length; i++) {
+      var m = S.M[i];
+      if (S.mode) {
+        // 모아보기: 찜 / 가봤어요만 (반경·카테고리·상태 필터는 무시하고, 검색어는 그 안에서 좁힌다)
+        if (S.mode === 'fav') { if (!S.favs.has(m.id)) continue; }
+        else if (!S.visited.has(m.id)) continue;
+        if (q && norm(m.name + ' ' + m.addr).indexOf(q) < 0) continue;
+        out.push(m);
+        continue;
+      }
+      if (!passBase(m)) continue;
+      if (q && norm(m.name + ' ' + m.addr).indexOf(q) < 0) continue;
+      if (!sa && !S.show[m.status]) continue;
+      out.push(m);
+    }
+    out.sort(sorter());
+    return out;
+  }
+  function catRank(m) { return m.cat >= 0 ? m.cat : 99; }
+  function cmpDist(a, b) {
+    var da = a.dist == null ? 1e9 : a.dist, db = b.dist == null ? 1e9 : b.dist;
+    return da - db;
+  }
+  function sorter() {
+    var inner;
+    if (S.sort === 'rec') inner = function (a, b) { return (thumbs(b.id) - thumbs(a.id)) || cmpDist(a, b) || (a.id - b.id); };
+    else if (S.sort === 'cat') inner = function (a, b) { return (catRank(a) - catRank(b)) || cmpDist(a, b) || (a.id - b.id); };
+    else inner = function (a, b) { return cmpDist(a, b) || (a.id - b.id); };
+    // 상태 우선순위: 성공(g) > 제로페이(b) > 등록(y) > 거절(r) — 어떤 정렬에서도 성공 매장이 먼저 올라온다.
+    return function (a, b) {
+      var ra = STATUS_RANK[a.status] == null ? 9 : STATUS_RANK[a.status];
+      var rb = STATUS_RANK[b.status] == null ? 9 : STATUS_RANK[b.status];
+      return (ra - rb) || inner(a, b);
+    };
+  }
+  function isMealCat(cat) {
+    var name = S.cats[cat];
+    return RANDOM_EXCLUDE.indexOf(name) < 0;
+  }
+  function randomPool() {
+    return S.M.filter(function (m) {
+      if (m.dist == null) { if (S.radius !== 1000) return false; }
+      else if (m.dist > S.radius) return false;
+      if (!isMealCat(m.cat)) return false;
+      if (S.cat >= 0 && m.cat !== S.cat) return false;
+      return !!S.show[m.status];
+    });
+  }
+  function radiusLabel() {
+    for (var i = 0; i < RADII.length; i++) if (RADII[i][0] === S.radius) return RADII[i][1];
+    return S.radius + 'm';
+  }
+
+  // ---------- render: header / filters ----------
+  function renderNick() {
+    var b = $('nickBtn');
+    var lab = $('nickLabel');
+    if (S.nick) { lab.textContent = S.nick; b.classList.remove('empty'); }
+    else { lab.textContent = '닉네임 입력'; b.classList.add('empty'); }
+  }
+  function renderFilters() {
+    var fsec = $('filters');
+    renderMyBtns();
+    if (S.mode) {
+      // 모아보기 중에는 상태·반경·정렬·카테고리 필터를 숨긴다 (목록에 적용되지 않으므로)
+      fsec.hidden = true;
+      fsec.classList.remove('paused');
+      return;
+    }
+    fsec.hidden = false;
+    var chips = $('statusChips');
+    chips.textContent = '';
+    var base = baseSet();
+    var counts = { g: 0, b: 0, y: 0, r: 0 };
+    base.forEach(function (m) { counts[m.status] = (counts[m.status] || 0) + 1; });
+    STATUS_ORDER.forEach(function (code) {
+      var btn = h('button', {
+        class: 'chip', type: 'button', 'data-st': code,
+        'aria-pressed': S.show[code] ? 'true' : 'false',
+        'aria-label': ST[code].short + ' ' + counts[code] + '곳',
+        title: ST[code].short,
+        onclick: function () {
+          S.show[code] = !S.show[code];
+          S.page = 40;
+          renderAll();
+        }
+      }, h('span', { text: ST[code].short }), h('span', { class: 'cnt', text: String(counts[code] || 0) }));
+      chips.appendChild(btn);
+    });
+
+    var rseg = $('radiusSeg');
+    rseg.textContent = '';
+    RADII.forEach(function (pair) {
+      rseg.appendChild(h('button', {
+        type: 'button', 'aria-pressed': S.radius === pair[0] ? 'true' : 'false', text: pair[1],
+        onclick: function () { if (S.radius !== pair[0]) { S.radius = pair[0]; S.page = 40; renderAll(); } }
+      }));
+    });
+    var sseg = $('sortSeg');
+    sseg.textContent = '';
+    SORTS.forEach(function (pair) {
+      sseg.appendChild(h('button', {
+        type: 'button', 'aria-pressed': S.sort === pair[0] ? 'true' : 'false', text: pair[1],
+        title: '비플식권 성공 매장을 먼저 보여 주고, 그 안에서 ' + pair[1],
+        onclick: function () { if (S.sort !== pair[0]) { S.sort = pair[0]; S.page = 40; renderAll(); } }
+      }));
+    });
+
+    var csc = $('catChips');
+    csc.textContent = '';
+    csc.appendChild(h('button', {
+      class: 'chip', type: 'button', 'aria-pressed': S.cat === -1 ? 'true' : 'false', text: '전체',
+      onclick: function () { if (S.cat !== -1) { S.cat = -1; S.page = 40; renderAll(); } }
+    }));
+    S.cats.forEach(function (name, idx) {
+      csc.appendChild(h('button', {
+        class: 'chip', type: 'button', 'aria-pressed': S.cat === idx ? 'true' : 'false', text: name,
+        onclick: function () { if (S.cat !== idx) { S.cat = idx; S.page = 40; renderAll(); } }
+      }));
+    });
+
+    $('filters').classList.toggle('paused', searchActive());
+  }
+
+  // ---------- render: TOP 5 ----------
+  function renderTop5() {
+    var wrap = $('top5');
+    wrap.textContent = '';
+    wrap.appendChild(h('h2', { text: '👍 맛있어요 TOP 5' }));
+    var list = S.M.filter(function (m) { return thumbs(m.id) > 0; });
+    list.sort(function (a, b) { return (thumbs(b.id) - thumbs(a.id)) || cmpDist(a, b) || (a.id - b.id); });
+    list = list.slice(0, 5);
+    if (!list.length) {
+      wrap.appendChild(h('p', { class: 'top5empty', text: '마음에 드는 매장에 👍를 눌러 첫 추천을 남겨보세요.' }));
+      return;
+    }
+    var sc = h('div', { class: 'top5scroll' });
+    list.forEach(function (m, i) {
+      sc.appendChild(h('button', {
+        class: 't5card', type: 'button',
+        onclick: function () { openDetail(m.id); }
+      },
+        h('div', { class: 't5top' }, h('span', { class: 't5rank', text: String(i + 1) }), h('span', { text: '👍 ' + thumbs(m.id) })),
+        h('span', { class: 't5name', text: m.name }),
+        h('span', { class: 't5meta', text: (S.cats[m.cat] || '기타') + ' · ' + fmtDist(m.dist) })
+      ));
+    });
+    wrap.appendChild(sc);
+  }
+
+  // ---------- render: list ----------
+  function renderList() {
+    var listEl = $('list');
+    var emptyEl = $('empty');
+    var moreEl = $('moreBtn');
+    var sumEl = $('summary');
+    listEl.textContent = '';
+
+    if (!S.loaded) {
+      sumEl.textContent = '불러오는 중…';
+      emptyEl.hidden = false;
+      emptyEl.textContent = '잠시만 기다려 주세요.';
+      moreEl.hidden = true;
+      return;
+    }
+
+    var arr = filtered();
+    var sa = searchActive();
+    var sum = '';
+    if (S.mode) {
+      var mlab = S.mode === 'fav' ? '찜한 곳' : '가본 곳';
+      sum = (sa ? mlab + ' · 검색 결과 ' : mlab + ' · ') + arr.length + '곳';
+    } else if (sa) {
+      sum = '검색 결과 ' + arr.length + '곳 · 모든 상태·거리에서 찾았어요';
+    } else {
+      var catLabel = S.cat >= 0 ? S.cats[S.cat] : '전체';
+      var hasG = false, hasOther = false;
+      arr.forEach(function (m) { if (m.status === 'g') hasG = true; else hasOther = true; });
+      sum = radiusLabel() + ' · ' + catLabel + ' · ' + arr.length + '곳' + (hasG && hasOther ? ' · 성공 매장 먼저' : '');
+    }
+    sumEl.textContent = sum;
+
+    if (!arr.length) {
+      emptyEl.hidden = false;
+      if (S.mode) {
+        var what = S.mode === 'fav' ? '찜한' : '가본';
+        var mark = S.mode === 'fav' ? '♡' : '✓';
+        if (sa) emptyEl.textContent = '‘' + S.q.trim() + '’에 해당하는 ' + what + ' 곳을 찾지 못했어요.';
+        else emptyEl.textContent = '아직 ' + what + ' 곳이 없어요. 목록이나 상세 화면에서 ' + mark + '를 누르면 여기에 모여요.';
+        moreEl.hidden = true;
+        return;
+      }
+      var base = baseSet();
+      var hiddenY = base.filter(function (m) { return m.status === 'y'; }).length;
+      var hiddenOther = base.filter(function (m) { return !S.show[m.status]; }).length;
+      if (!sa && hiddenOther > 0) {
+        emptyEl.textContent = '조건에 맞는 매장이 없어요. 숨겨 둔 상태 매장이 ' + hiddenOther + '곳 있어요' + (hiddenY ? ' (가맹점 등록 ' + hiddenY + '곳)' : '') + '. 위 상태 칩을 눌러 켜 보세요.';
+      } else if (sa) {
+        emptyEl.textContent = '‘' + S.q.trim() + '’에 해당하는 매장을 찾지 못했어요. 매장명이나 주소 일부로 다시 검색해 보세요.';
+      } else {
+        emptyEl.textContent = '조건에 맞는 매장이 없어요. 반경을 1km로 넓히거나 상태 필터를 켜 보세요.';
+      }
+      moreEl.hidden = true;
+      return;
+    }
+    emptyEl.hidden = true;
+
+    var frag = document.createDocumentFragment();
+    var slice = arr.slice(0, S.page);
+    slice.forEach(function (m) { frag.appendChild(buildRow(m)); });
+    listEl.appendChild(frag);
+
+    if (arr.length > S.page) {
+      moreEl.hidden = false;
+      moreEl.textContent = '더 보기 (' + (arr.length - S.page) + '곳 남음)';
+    } else {
+      moreEl.hidden = true;
+    }
+  }
+
+  function buildRow(m) {
+    var d = dynOf(m.id);
+    var liked = S.my.thumb.has(m.id);
+    var li = h('li', { class: 'swipe', 'data-id': m.id });
+
+    var labG = h('span', { class: 'sw-label' }, h('span', { class: 'arr', text: '←' }), '비플식권 성공');
+    var labR = h('span', { class: 'sw-label' }, '결제 거절', h('span', { class: 'arr', text: '→' }));
+    var bgG = h('div', { class: 'sw-bg sw-g', 'aria-hidden': 'true' }, labG);
+    var bgR = h('div', { class: 'sw-bg sw-r', 'aria-hidden': 'true' }, labR);
+
+    var card = h('div', { class: 'row-card s-' + m.status });
+
+    card.appendChild(h('div', { class: 'mline1' },
+      h('span', { class: 'mname', text: m.name }),
+      h('button', {
+        class: 'thumb' + (thumbs(m.id) > 0 ? ' has' : ''), type: 'button',
+        'aria-pressed': liked ? 'true' : 'false',
+        'aria-label': m.name + ' 맛있어요 ' + thumbs(m.id) + '개',
+        onclick: function (ev) { ev.stopPropagation(); needNick(function () { doThumb(m.id); }); }
+      }, h('span', { class: 'tic', text: '👍' }), h('span', { class: 'tcnt', text: String(thumbs(m.id)) })),
+      myIconBtn('fav', m),
+      myIconBtn('visited', m)
+    ));
+
+    var a = anchorFor(m);
+    paintAnchor(a, 'maplink', '지도', 14, m.name + ' 네이버 지도에서 보기');
+    card.appendChild(h('div', { class: 'msub' },
+      h('span', { class: 'mmeta' },
+        h('span', { text: S.cats[m.cat] || '기타' }),
+        h('span', { class: 'sep', text: '·' }),
+        h('span', { text: fmtDist(m.dist) }),
+        h('span', { class: 'sep', text: '·' }),
+        a
+      )
+    ));
+
+    // 최근 확인 기록 한 줄 (상태 색 점 + 이름 + 메모 + 시간)
+    if (d.lg && d.lg.length) {
+      var l = d.lg[0];
+      var txt = l[1] + (l[2] ? ' · ' + l[2] : '') + ' · ' + timeAgo(l[3]);
+      card.appendChild(h('div', { class: 'mlog' }, h('span', { class: 't', text: txt })));
+    }
+    if (d.memo) card.appendChild(h('div', { class: 'mmemo', text: '메모 · ' + d.memo }));
+
+    li.appendChild(bgG);
+    li.appendChild(bgR);
+    li.appendChild(card);
+
+    li.addEventListener('click', function (ev) {
+      if (ev.target.closest && ev.target.closest('a, button')) return;   // 행 안의 👍·♡·✓·지도 링크는 행 열기와 충돌하지 않는다
+      if (suppressClick) { suppressClick = false; ev.preventDefault(); return; }
+      openDetail(m.id);
+    });
+
+    attachSwipe(li, card, bgG, labG, bgR, labR, m);
+    return li;
+  }
+
+  // 좌우 스와이프: 왼쪽(←) 성공 / 오른쪽(→) 거절. 드래그 비율에 따라 카드 배경색이 서서히 물든다.
+  function attachSwipe(li, card, bgG, labG, bgR, labR, m) {
+    var dragging = false, dir = null, sx = 0, sy = 0, dx = 0, W = 0, TH = 0;
+    var baseC = null, gC = null, rC = null;
+    var armed = 0;
+
+    function reset(animate) {
+      if (animate) {
+        card.style.transition = 'transform .32s cubic-bezier(.22,.9,.28,1), background-color .32s ease-out, opacity .2s ease-out';
+      } else {
+        card.style.transition = '';
+      }
+      card.style.transform = '';
+      card.style.backgroundColor = '';
+      card.style.opacity = '';
+      bgG.style.opacity = '0';
+      bgR.style.opacity = '0';
+      labG.style.opacity = '';
+      labR.style.opacity = '';
+      li.classList.remove('armed');
+      armed = 0;
+    }
+    function paint(d) {
+      var p = Math.min(1, Math.abs(d) / TH);
+      var left = d < 0;
+      var e = p * p * (3 - 2 * p);        // smoothstep: 서서히 물드는 보간
+      card.style.transform = 'translate3d(' + d.toFixed(1) + 'px,0,0)';
+      var t = left ? gC : rC;
+      var c0 = Math.round(baseC[0] + (t[0] - baseC[0]) * e);
+      var c1 = Math.round(baseC[1] + (t[1] - baseC[1]) * e);
+      var c2 = Math.round(baseC[2] + (t[2] - baseC[2]) * e);
+      card.style.backgroundColor = 'rgb(' + c0 + ' ' + c1 + ' ' + c2 + ')';
+      bgG.style.opacity = left ? String(p) : '0';
+      bgR.style.opacity = left ? '0' : String(p);
+      var lab = left ? labG : labR;
+      var off = (left ? 1 : -1) * (1 - p) * 14;
+      lab.style.transform = 'translateX(' + off.toFixed(1) + 'px) scale(' + (0.88 + 0.12 * p).toFixed(3) + ')';
+      var hit = Math.abs(d) >= TH - 0.5;
+      if (hit && armed !== (left ? 1 : 2)) { armed = left ? 1 : 2; li.classList.add('armed'); }
+      else if (!hit && armed) { armed = 0; li.classList.remove('armed'); }
+    }
+    function start(ev) {
+      if (!S.loaded || dragging) return;
+      if (ev.touches.length !== 1) return;
+      if (ev.target.closest && ev.target.closest('a, button')) return;
+      if (li.classList.contains('committing')) return;
+      var t = ev.touches[0];
+      sx = t.clientX; sy = t.clientY; dx = 0; dir = null; dragging = true; armed = 0; ANY_DRAG = true;
+      W = card.offsetWidth;
+      TH = Math.max(100, W * 0.40);
+      baseC = trip('--c-' + m.status + '-bg');
+      gC = trip('--c-g-swipe');
+      rC = trip('--c-r-swipe');
+      card.style.transition = 'none';
+    }
+    function move(ev) {
+      if (!dragging) return;
+      if (ev.touches.length !== 1) { dragging = false; if (dir === 'h') reset(true); return; }
+      var t = ev.touches[0];
+      var mx = t.clientX - sx, my = t.clientY - sy;
+      if (dir === null) {
+        if (Math.abs(mx) < 9 && Math.abs(my) < 9) return;
+        if (Math.abs(mx) > Math.abs(my) * 1.5) dir = 'h';
+        else { dir = 'v'; dragging = false; return; }   // 세로 스크롤에 양보
+      }
+      if (dir !== 'h') return;
+      if (ev.cancelable) ev.preventDefault();
+      dx = mx;
+      paint(dx);
+    }
+    function finish() {
+      if (!dragging) return;
+      dragging = false;
+      ANY_DRAG = false;
+      if (dir !== 'h') { flushPendingLoad(); return; }
+      suppressClick = true;
+      setTimeout(function () { suppressClick = false; }, 400);
+      if (Math.abs(dx) < TH - 0.5) { reset(true); flushPendingLoad(); return; }
+      var code = dx < 0 ? 'g' : 'r';
+      if (S.nick && S.nick.trim()) {
+        commit(code, dx, W);
+        setTimeout(flushPendingLoad, 600);
+      } else {
+        reset(true);
+        needNick(function () { doVerify(m.id, code); });
+        flushPendingLoad();
+      }
+    }
+    function cancel() {
+      if (!dragging) return;
+      dragging = false;
+      ANY_DRAG = false;
+      if (dir === 'h') reset(true);
+      flushPendingLoad();
+    }
+    function commit(code, d0, w) {
+      li.classList.add('committing');
+      card.style.transition = 'transform .2s ease-in, opacity .2s ease-in';
+      card.style.transform = 'translate3d(' + (d0 < 0 ? -(w + 28) : (w + 28)) + 'px,0,0)';
+      card.style.opacity = '0';
+      // 확정되면 드러났던 문구가 자연스럽게 사라진다
+      var lab = d0 < 0 ? labG : labR;
+      lab.style.transition = 'opacity .16s ease-in';
+      lab.style.opacity = '0';
+      setTimeout(function () { doVerify(m.id, code); }, 130);
+    }
+
+    card.addEventListener('touchstart', start, { passive: true });
+    card.addEventListener('touchmove', move, { passive: false });
+    card.addEventListener('touchend', finish, { passive: true });
+    card.addEventListener('touchcancel', cancel, { passive: true });
+
+    // 데스크톱 마우스로 좌우로 끌어도 같은 스와이프가 되게 (터치 핸들러와 분리: pointerType === 'mouse' 만)
+    var ptrId = null;
+    function mStart(ev) {
+      if (ev.pointerType !== 'mouse' || ev.button !== 0) return;
+      if (!S.loaded || dragging) return;
+      if (ev.target.closest && ev.target.closest('a, button')) return;
+      if (li.classList.contains('committing')) return;
+      sx = ev.clientX; sy = ev.clientY; dx = 0; dir = null; dragging = true; armed = 0; ANY_DRAG = true;
+      W = card.offsetWidth;
+      TH = Math.max(100, W * 0.40);
+      baseC = trip('--c-' + m.status + '-bg');
+      gC = trip('--c-g-swipe');
+      rC = trip('--c-r-swipe');
+      card.style.transition = 'none';
+      ptrId = ev.pointerId;
+      try { card.setPointerCapture(ptrId); } catch (e) {}
+    }
+    function mMove(ev) {
+      if (ptrId === null || ev.pointerId !== ptrId || !dragging) return;
+      var mx = ev.clientX - sx, my = ev.clientY - sy;
+      if (dir === null) {
+        if (Math.abs(mx) < 9 && Math.abs(my) < 9) return;
+        if (Math.abs(mx) > Math.abs(my) * 1.5) dir = 'h';
+        else {
+          dir = 'v'; dragging = false; ANY_DRAG = false;
+          try { card.releasePointerCapture(ptrId); } catch (e) {}
+          ptrId = null;
+          reset(true);
+          flushPendingLoad();
+          return;
+        }
+      }
+      if (dir !== 'h') return;
+      ev.preventDefault();
+      dx = mx;
+      paint(dx);
+    }
+    function mEnd(ev) {
+      if (ptrId === null || (ev && ev.pointerId !== ptrId)) return;
+      try { card.releasePointerCapture(ptrId); } catch (e) {}
+      ptrId = null;
+      if (ev && ev.type === 'pointercancel') { cancel(); return; }
+      if (!dragging) return;
+      if (dir === 'h') {
+        suppressClick = true;
+        setTimeout(function () { suppressClick = false; }, 400);
+      }
+      finish();
+    }
+    card.addEventListener('pointerdown', mStart);
+    card.addEventListener('pointermove', mMove);
+    card.addEventListener('pointerup', mEnd);
+    card.addEventListener('pointercancel', mEnd);
+  }
+
+  function renderAll() {
+    renderNick();
+    renderFilters();
+    renderTop5();
+    renderList();
+    if (sheetKind) renderSheet();
+  }
+
+  // ---------- sheet management ----------
+  function openSheet(kind, id) {
+    sheetKind = kind;
+    sheetMerchantId = id == null ? null : id;
+    sheetKey = '';
+    $('sheetRoot').hidden = false;
+    document.body.style.overflow = 'hidden';
+    renderSheet();
+  }
+  function closeSheet() {
+    sheetKind = null;
+    sheetMerchantId = null;
+    sheetKey = '';
+    $('sheetRoot').hidden = true;
+    $('sheetInner').textContent = '';
+    document.body.style.overflow = '';
+    if (S.loaded) { renderNick(); renderFilters(); renderTop5(); renderList(); }   // 시트가 열려 있는 동안 들어온 변경도 반영
+  }
+  function openDetail(id) {
+    openSheet('detail', id);
+  }
+  function renderSheet() {
+    var panel = $('sheetPanel');
+    var inner = $('sheetInner');
+    var key = sheetKind + ':' + (sheetMerchantId == null ? '' : sheetMerchantId);
+    var keep = (key === sheetKey) ? panel.scrollTop : 0;
+    inner.textContent = '';
+    var node = null;
+    if (sheetKind === 'detail') node = buildDetail();
+    else if (sheetKind === 'edit') node = buildEdit();
+    else if (sheetKind === 'random') node = buildRandom();
+    else if (sheetKind === 'add') node = buildAdd();
+    else if (sheetKind === 'nick') node = buildNick();
+    if (node) inner.appendChild(node);
+    sheetKey = key;
+    panel.scrollTop = keep;
+  }
+  function sheetTop(title) {
+    return h('div', { class: 'sheettop' },
+      h('span', { class: 'sheettitle', text: title || '' }),
+      h('button', { class: 'closebtn', type: 'button', 'aria-label': '닫기', onclick: closeSheet }, glyph('x', 20))
+    );
+  }
+
+  // ---------- nickname ----------
+  function needNick(then) {
+    if (S.nick && S.nick.trim()) { then(); return; }
+    nickPending = then;
+    nickReturn = { kind: sheetKind, id: sheetMerchantId };
+    openSheet('nick');
+  }
+  function buildNick() {
+    var root = h('div');
+    root.appendChild(sheetTop(''));
+    root.appendChild(h('h2', { class: 'dname', text: '닉네임' }));
+    root.appendChild(h('p', { class: 'hint', text: '한 번만 입력하면 확인 기록·메모·새 매장에 이 이름이 자동으로 남아요. 이 브라우저에 저장돼서 다음에 열 때도 그대로예요.' }));
+    var inp = h('input', { class: 'field', type: 'text', maxlength: '20', placeholder: '예: 지수', autocomplete: 'off', value: S.nick || '' });
+    root.appendChild(inp);
+    function save() {
+      var v = inp.value.replace(/\s+/g, ' ').trim().slice(0, 20);
+      if (!v) { toast('닉네임을 입력해 주세요'); inp.focus(); return; }
+      S.nick = v;
+      try { localStorage.setItem('sesac_meal_nick', v); } catch (e) {}
+      var cb = nickPending; nickPending = null;
+      var ret = nickReturn; nickReturn = null;
+      renderNick();
+      if (cb) {
+        // 닉네임을 입력하러 오기 전에 보고 있던 상세 화면이 있으면 그 화면으로 돌아간 뒤 이어서 처리한다
+        if (ret && ret.kind === 'detail' && ret.id != null && S.byId.has(ret.id)) {
+          openSheet('detail', ret.id);
+        } else {
+          closeSheet();
+        }
+        cb();
+      } else {
+        // 상세 화면에서 닉네임만 바꿀 때는 상세로 돌아간다
+        if (ret && ret.kind === 'detail' && ret.id != null && S.byId.has(ret.id)) openSheet('detail', ret.id);
+        else closeSheet();
+      }
+    }
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+    root.appendChild(h('button', { class: 'btn primary wide', type: 'button', style: 'margin-top:10px', onclick: save }, '저장하고 계속하기'));
+    return root;
+  }
+
+  // ---------- detail sheet ----------
+  function buildDetail() {
+    var m = S.byId.get(sheetMerchantId);
+    if (!m) { closeSheet(); return null; }
+    var d = dynOf(m.id);
+    var logs = logsOf(m.id);
+    var reviews = reviewsOf(m.id);
+    var root = h('div');
+    root.appendChild(sheetTop(''));
+
+    root.appendChild(h('div', { class: 'dstat s-' + m.status }, h('span', { text: ST[m.status].short })));
+    root.appendChild(h('h2', { class: 'dname', text: m.name }));
+    root.appendChild(h('p', { class: 'dmeta', text: (S.cats[m.cat] || '기타') + ' · ' + fmtDist(m.dist) }));
+    if (m.addr) root.appendChild(h('p', { class: 'daddr', text: m.addr }));
+
+    var links = h('div', { class: 'dlinks' });
+    var a = anchorFor(m);
+    paintAnchor(a, 'btn primary mapbtn', '네이버 지도에서 보기', 18, m.name + ' 네이버 지도에서 보기');
+    links.appendChild(a);
+    links.appendChild(h('button', { class: 'btn editbtn', type: 'button', onclick: function () { openSheet('edit', m.id); } }, '수정'));
+    root.appendChild(links);
+
+    if (m.phone) {
+      root.appendChild(h('a', { class: 'phonelink', href: 'tel:' + m.phone.replace(/[^0-9+]/g, '') }, glyph('phone', 16), m.phone));
+    }
+    if (d.memo) root.appendChild(h('p', { class: 'dmemo', text: '메모 · ' + d.memo }));
+
+    // 맛있어요
+    var liked = S.my.thumb.has(m.id);
+    root.appendChild(h('div', { class: 'dlikewrap' },
+      h('button', {
+        class: 'btn likebtn', type: 'button', 'aria-pressed': liked ? 'true' : 'false',
+        onclick: function () { needNick(function () { doThumb(m.id); }); }
+      }, '👍', h('span', { text: '맛있어요' }), h('span', { class: 'tcnt', text: String(thumbs(m.id)) })),
+      h('div', { class: 'dmyrow' },
+        myWideBtn('fav', m),
+        myWideBtn('visited', m)
+      )
+    ));
+
+    // 최근 확인 기록 — 상태 변경은 목록에서 좌우 스와이프로 한다
+    var secLogs = h('section', { class: 'sec' }, h('h3', { text: '최근 확인 기록' }));
+    if (logs.length) {
+      var lg = h('div', { class: 'group' });
+      logs.forEach(function (l) {
+        var lid = l[4];
+        lg.appendChild(h('div', { class: 'logrow' },
+          h('div', { class: 'logline' },
+            h('b', { text: l[1] }),
+            h('span', { class: 'quiet', text: ST[l[0]].short }),
+            h('span', { class: 'when', text: timeAgo(l[3]) }),
+            (lid != null) ? h('button', {
+              class: 'logdel', type: 'button', 'aria-label': '이 확인 기록 삭제',
+              onclick: function (ev) { ev.stopPropagation(); confirmDeleteLog(m.id, lid); }
+            }, glyph('trash', 16)) : null
+          ),
+          l[2] ? h('div', { class: 'lognote', text: l[2] }) : null
+        ));
+      });
+      secLogs.appendChild(lg);
+    } else {
+      secLogs.appendChild(h('p', { class: 'emptyline', text: '아직 확인 기록이 없어요. 목록에서 가게 카드를 좌우로 밀어 남길 수 있어요.' }));
+    }
+    root.appendChild(secLogs);
+
+    // 한줄 메모
+    var secRev = h('section', { class: 'sec' }, h('h3', { text: '한줄 메모' + (reviews.length ? ' (' + reviews.length + ')' : '') }));
+    if (reviews.length) {
+      var rg = h('div', { class: 'group' });
+      reviews.forEach(function (r) {
+        rg.appendChild(h('div', { class: 'revrow' },
+          h('div', { class: 'revhead' }, h('b', { text: r[0] }), h('span', { class: 'when', text: timeAgo(r[2]) })),
+          h('p', { class: 'revtext', text: r[1] })
+        ));
+      });
+      secRev.appendChild(rg);
+    }
+    var rvIn = h('textarea', { class: 'field', rows: '2', maxlength: '120', placeholder: '한줄 메모 (예: 국물이 진해요, 양 많아요)' });
+    secRev.appendChild(h('div', { class: reviews.length ? 'gap8' : '', style: reviews.length ? '' : 'margin-top:2px' }, rvIn));
+    secRev.appendChild(h('div', { class: 'gap8' },
+      h('button', {
+        class: 'btn primary wide', type: 'button',
+        onclick: function () {
+          var t = rvIn.value.replace(/\s+/g, ' ').trim();
+          if (!t) { toast('메모 내용을 입력해 주세요'); rvIn.focus(); return; }
+          needNick(function () { doReview(m.id, t.slice(0, 120)); });
+        }
+      }, '메모 남기기')
+    ));
+    root.appendChild(secRev);
+
+    return root;
+  }
+
+  // ---------- edit sheet ----------
+  function buildEdit() {
+    var m = S.byId.get(sheetMerchantId);
+    if (!m) { closeSheet(); return null; }
+    var d = dynOf(m.id);
+    var root = h('div');
+    root.appendChild(sheetTop(''));
+    root.appendChild(h('h2', { class: 'dname', text: '정보 수정' }));
+
+    var addrIn = h('input', { class: 'field', type: 'text', maxlength: '80', placeholder: '주소 (예: 금천구 가산로 57)', value: m.addr || '', autocomplete: 'off' });
+    var mapIn = h('input', { class: 'field', type: 'url', maxlength: '500', placeholder: '네이버 지도 링크 (map.naver.com/… 또는 naver.me/…)', value: d.mu || '', inputmode: 'url', autocapitalize: 'off', spellcheck: 'false' });
+    root.appendChild(h('div', { class: 'formrow' }, h('label', { text: '주소' }), addrIn));
+    root.appendChild(h('div', { class: 'formrow' }, h('label', { text: '네이버 지도 링크 (선택)' }), mapIn,
+      h('p', { class: 'formhint', text: '비우면 매장명·주소로 자동 검색해요. map.naver.com 또는 naver.me 링크만 받아요.' })));
+
+    root.appendChild(h('div', { class: 'formrow' },
+      h('button', {
+        class: 'btn primary wide', type: 'button',
+        onclick: function () {
+          var a = addrIn.value.replace(/\s+/g, ' ').trim();
+          var u = mapIn.value.trim();
+          if (a === (m.addr || '') && u === (d.mu || '')) { toast('바뀐 내용이 없어요'); return; }
+          needNick(function () { doEdit(m.id, a, u); });
+        }
+      }, '저장')
+    ));
+    return root;
+  }
+
+  // ---------- add merchant sheet ----------
+  function buildAdd() {
+    var root = h('div');
+    root.appendChild(sheetTop(''));
+    root.appendChild(h('h2', { class: 'dname', text: '새 매장 추가' }));
+    root.appendChild(h('p', { class: 'hint', text: '목록에 없는 매장, 새로 생긴 매장을 알려 주세요. 추가한 매장은 바로 목록에 나와요.' }));
+
+    var nameIn = h('input', { class: 'field', type: 'text', maxlength: '40', placeholder: '매장명 (필수)', autocomplete: 'off' });
+    var addrIn = h('input', { class: 'field', type: 'text', maxlength: '80', placeholder: '예: 금천구 가산로 57 (선택)', autocomplete: 'off' });
+    var sel = h('select', { class: 'field' });
+    S.cats.forEach(function (c, i) { sel.appendChild(h('option', { value: String(i), text: c })); });
+    var memoIn = h('input', { class: 'field', type: 'text', maxlength: '80', placeholder: '예: 비플식권 결제됐어요 / 2시까지 영업', autocomplete: 'off' });
+
+    root.appendChild(h('div', { class: 'formrow' }, h('label', { text: '매장명' }), nameIn));
+    root.appendChild(h('div', { class: 'formrow' }, h('label', { text: '주소' }), addrIn,
+      h('p', { class: 'formhint', text: '비워 두면 지도는 ‘금천구 + 매장명’으로 검색해요. 나중에 상세 화면에서 주소나 지도 링크를 넣을 수 있어요.' })));
+
+    var sw = h('div', { class: 'selectwrap' }, sel, glyph('chevron-down', 20));
+    root.appendChild(h('div', { class: 'formrow' }, h('label', { text: '카테고리' }), sw));
+
+    var gBtn = h('button', { class: 'statbtn', type: 'button', 'data-st': 'g', 'aria-pressed': AD.status === 'g' ? 'true' : 'false' }, ST.g.short);
+    var rBtn = h('button', { class: 'statbtn', type: 'button', 'data-st': 'r', 'aria-pressed': AD.status === 'r' ? 'true' : 'false' }, ST.r.short);
+    function pick(code) {
+      AD.status = code;
+      gBtn.setAttribute('aria-pressed', code === 'g' ? 'true' : 'false');
+      rBtn.setAttribute('aria-pressed', code === 'r' ? 'true' : 'false');
+    }
+    gBtn.addEventListener('click', function () { pick('g'); });
+    rBtn.addEventListener('click', function () { pick('r'); });
+    root.appendChild(h('div', { class: 'formrow' }, h('label', { text: '초기 상태' }), h('div', { class: 'pick2' }, gBtn, rBtn)));
+
+    root.appendChild(h('div', { class: 'formrow' }, h('label', { text: '한줄 메모 (선택)' }), memoIn));
+
+    root.appendChild(h('div', { class: 'formrow' },
+      h('button', {
+        class: 'btn primary wide', type: 'button',
+        onclick: function () {
+          var name = nameIn.value.replace(/\s+/g, ' ').trim();
+          if (!name) { toast('매장명을 입력해 주세요'); nameIn.focus(); return; }
+          var address = addrIn.value.replace(/\s+/g, ' ').trim();
+          var category = S.cats[parseInt(sel.value, 10)] || '한식';
+          var note = memoIn.value.replace(/\s+/g, ' ').trim();
+          needNick(function () { doAdd(name, address, category, AD.status, note); });
+        }
+      }, '매장 추가하기')
+    ));
+    return root;
+  }
+
+  // ---------- random sheet ----------
+  function buildRandom() {
+    var m = S.byId.get(R.id);
+    if (!m) { closeSheet(); return null; }
+    var pool = randomPool();
+    var root = h('div');
+    root.appendChild(sheetTop(''));
+    root.appendChild(h('div', { class: 'hero' },
+      h('p', { class: 'hero-kicker', text: '🎲 오늘의 점심' }),
+      h('h2', { class: 'hero-name', text: m.name }),
+      h('p', { class: 'hero-meta', text: (S.cats[m.cat] || '기타') + ' · ' + fmtDist(m.dist) }),
+      h('p', { class: 'hero-status' }, ST[m.status].short),
+      thumbs(m.id) ? h('p', { class: 'herolike', text: '👍 맛있어요 ' + thumbs(m.id) }) : null
+    ));
+    var catLabel = S.cat >= 0 ? S.cats[S.cat] : '전체';
+    root.appendChild(h('p', { class: 'randomhint', text: '후보 ' + pool.length + '곳 중 · ' + radiusLabel() + ' · ' + catLabel + ' · 식사만' }));
+    root.appendChild(h('div', { class: 'actions', style: 'margin-top:10px' },
+      h('button', {
+        class: 'btn primary', type: 'button', style: 'flex:1',
+        onclick: function () { repick(); }
+      }, '🎲 다시 뽑기'),
+      h('button', {
+        class: 'btn gray', type: 'button', style: 'flex:1',
+        onclick: function () { openDetail(m.id); }
+      }, '상세 보기')
+    ));
+    var a = anchorFor(m);
+    paintAnchor(a, 'btn secondary wide mapbtn', '네이버 지도에서 보기', 18, m.name + ' 네이버 지도에서 보기');
+    root.appendChild(h('div', { class: 'gap8' }, a));
+    return root;
+  }
+  function repick() {
+    var pool = randomPool();
+    if (!pool.length) { toast('조건에 맞는 매장이 없어요. 상태 필터를 넓혀 보세요.'); closeSheet(); return; }
+    var pick = pool[Math.floor(Math.random() * pool.length)];
+    if (pool.length > 1) {
+      var guard = 0;
+      while (pick.id === R.id && guard < 20) { pick = pool[Math.floor(Math.random() * pool.length)]; guard++; }
+    }
+    R.id = pick.id;
+    renderSheet();
+  }
+
+  // ---------- actions ----------
+  function doThumb(id) {
+    post('api/thumb', { merchant_id: id, nickname: S.nick }).then(function (j) {
+      if (j.reacted) S.my.thumb.add(id); else S.my.thumb.delete(id);
+      applyLoad(j.load); renderAll();
+    }).catch(function (e) { toast(e.message); });
+  }
+  function doVerify(id, status) {
+    post('api/verify', { merchant_id: id, nickname: S.nick, status: status }).then(function (j) {
+      applyLoad(j.load);
+      renderAll();
+      var undo = (j.log_id != null) ? {
+        label: '되돌리기', ms: 4500,
+        fn: function () { undoVerify(id, j.log_id); }
+      } : null;
+      toast('확인 기록을 남겼어요 · ' + ST[status].short + (!S.show[status] ? ' · 목록에서 숨겨져요' : ''), undo);
+    }).catch(function (e) {
+      if (S.loaded) renderList();
+      toast(e.message);
+    });
+  }
+  function undoVerify(id, logId) {
+    post('api/verify/undo', { merchant_id: id, nickname: S.nick, log_id: logId }).then(function (j) {
+      applyLoad(j.load);
+      renderAll();
+      toast('되돌렸어요');
+    }).catch(function (e) { toast(e.message); });
+  }
+  function confirmDeleteLog(id, logId) {
+    toast('이 확인 기록을 삭제할까요?', { label: '삭제', ms: 5000, fn: function () { doDeleteLog(id, logId); } });
+  }
+  function doDeleteLog(id, logId) {
+    post('api/verify/delete', { merchant_id: id, nickname: S.nick, log_id: logId }).then(function (j) {
+      applyLoad(j.load);
+      renderAll();
+      toast('확인 기록을 삭제했어요');
+    }).catch(function (e) { toast(e.message); });
+  }
+  function doReview(id, text) {
+    post('api/review', { merchant_id: id, nickname: S.nick, text: text }).then(function (j) {
+      applyLoad(j.load); renderAll();
+      toast('메모를 남겼어요');
+    }).catch(function (e) { toast(e.message); });
+  }
+  function doEdit(id, addr, mapurl) {
+    post('api/merchant/edit', { merchant_id: id, nickname: S.nick, address: addr, custom_map_url: mapurl }).then(function (j) {
+      applyLoad(j.load);
+      openSheet('detail', id);
+      renderAll();
+      toast('저장했어요');
+    }).catch(function (e) { toast(e.message); });
+  }
+  function doAdd(name, address, category, status, memo) {
+    post('api/merchants', { nickname: S.nick, name: name, address: address, category: category, status: status, note: memo }).then(function (j) {
+      applyLoad(j.load);
+      // 추가한 매장이 바로 보이도록 검색어로 띄운다
+      S.q = name;
+      $('q').value = name;
+      $('qClear').hidden = false;
+      S.show[status] = true;
+      S.radius = 1000; S.cat = -1; S.sort = 'dist'; S.page = 40;
+      closeSheet();
+      renderAll();
+      toast('매장을 추가했어요' + (j.distance_m != null ? ' · 캠퍼스에서 ' + fmtDist(j.distance_m) : ''));
+    }).catch(function (e) { toast(e.message); });
+  }
+
+  // ---------- events / init ----------
+  $('nickBtn').addEventListener('click', function () { nickPending = null; nickReturn = { kind: sheetKind, id: sheetMerchantId }; openSheet('nick'); });
+  function toggleMode(mode) {
+    S.mode = (S.mode === mode) ? null : mode;
+    S.page = 40;
+    renderAll();
+    try { window.scrollTo({ top: 0 }); } catch (e) {}
+  }
+  $('favBtn').addEventListener('click', function () { toggleMode('fav'); });
+  $('visitedBtn').addEventListener('click', function () { toggleMode('visited'); });
+  $('sheetBackdrop').addEventListener('click', closeSheet);
+  $('q').addEventListener('input', function () {
+    S.q = this.value;
+    $('qClear').hidden = !S.q;
+    S.page = 40;
+    renderFilters();
+    renderList();
+  });
+  $('qClear').addEventListener('click', function () {
+    S.q = ''; $('q').value = ''; $('qClear').hidden = true; S.page = 40;
+    renderFilters(); renderList();
+  });
+  $('moreBtn').addEventListener('click', function () { S.page += 40; renderList(); });
+  $('randomBtn').addEventListener('click', function () {
+    var pool = randomPool();
+    if (!pool.length) {
+      if (S.cat >= 0 && !isMealCat(S.cat)) {
+        toast('주점·카페는 랜덤 뽑기에서 제외돼요. 다른 카테고리를 골라 보세요.');
+        return;
+      }
+      var hiddenOther = S.M.filter(function (m) {
+        if (m.dist == null ? S.radius !== 1000 : m.dist > S.radius) return false;
+        if (!isMealCat(m.cat)) return false;
+        if (S.cat >= 0 && m.cat !== S.cat) return false;
+        return !S.show[m.status];
+      }).length;
+      toast(hiddenOther ? '조건에 맞는 매장이 없어요. 숨긴 상태 매장 ' + hiddenOther + '곳이 있어요' : '조건에 맞는 매장이 없어요. 반경이나 카테고리를 넓혀 보세요.');
+      return;
+    }
+    R.id = pool[Math.floor(Math.random() * pool.length)].id;
+    openSheet('random');
+  });
+  $('addBtn').addEventListener('click', function () { AD.status = 'g'; openSheet('add'); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && sheetKind) closeSheet(); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') { refreshFromServer(); loadMe(); }
+  });
+  window.addEventListener('focus', function () { refreshFromServer(); });
+  // 15초마다 조용히 확인 — 버전이 바뀌었을 때만 전체 스냅샷을 받아 반영한다 (스크롤·입력 방해 없음)
+  setInterval(function () {
+    if (document.visibilityState === 'visible') refreshFromServer();
+  }, 15000);
+
+  // first paint
+  var INIT = window.initialData || null;
+  if (INIT) applyLoad(INIT);
+  renderAll();
+  if (!INIT) refreshFromServer().then(function () { renderList(); });
+  loadMe().then(function () { renderAll(); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,60 @@
+'use strict';
+const db = require('../../lib/db');
+
+/** POST /api/merchant/edit { merchant_id, nickname, address?, custom_map_url? } — 주소/네이버 지도 링크 수정 */
+module.exports = async function handler(req, res) {
+  if (req.method !== 'POST') return db.err(res, 'POST 요청만 받아요.', 405);
+  const d = db.payload(req);
+  const nickname = db.cleanText(d.nickname, db.MAX_NICK);
+  const mid = db.parseMid(d.merchant_id);
+  if (!nickname) return db.err(res, '닉네임을 먼저 입력해 주세요.');
+  if (mid === null) return db.err(res, '매장을 찾을 수 없어요.', 404);
+
+  // 지도 링크 검증은 네트워크 전에
+  let newMap;
+  if ('custom_map_url' in d) {
+    newMap = db.normalizeMapUrl(d.custom_map_url);
+    if (newMap === null) return db.err(res, '네이버 지도 링크(map.naver.com 또는 naver.me)만 넣을 수 있어요.');
+  }
+
+  try {
+    await db.ensureReady();
+    // 현재 행 읽기 (주소가 바뀔 때만 지오코딩 — 네트워크 대기는 트랜잭션 밖에서)
+    const row = await db.getMerchantForEdit(mid);
+    if (!row) return db.err(res, '매장을 찾을 수 없어요.', 404);
+
+    let newAddress = row.address;
+    let newDist = row.distance_m;
+    let newLat = row.latitude;
+    let newLon = row.longitude;
+    if ('address' in d) {
+      const cand = db.cleanText(d.address, db.MAX_ADDR);
+      if (cand !== row.address) {
+        newAddress = cand;
+        if (cand) {
+          const geo = await db.geocodeInfo(cand);
+          newDist = geo[0]; newLat = geo[1]; newLon = geo[2];
+        } else {
+          newDist = null; newLat = null; newLon = null;
+        }
+      }
+    }
+    let finalMap = row.custom_map_url;
+    if (newMap !== undefined) finalMap = newMap;
+
+    const out = await db.withWrite(async function (client) {
+      if (!(await db.merchantExists(client, mid))) return { error: '매장을 찾을 수 없어요.', code: 404 };
+      await client.query(
+        'UPDATE merchants SET address=$1, distance_m=$2, custom_map_url=$3, edited_by=$4, edited_at=$5, latitude=$6, longitude=$7 WHERE id=$8',
+        [newAddress, newDist, finalMap, nickname, db.nowIso(), newLat, newLon, mid]
+      );
+      const outObj = { ok: true };
+      await db.attachLoad(client, outObj);
+      return outObj;
+    });
+    if (out.error) return db.err(res, out.error, out.code);
+    return db.send(res, 200, out);
+  } catch (e) {
+    return db.serverError(res, e);
+  }
+};

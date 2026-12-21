@@ -1,0 +1,12 @@
+{
+  "name": "sesac-meal-map",
+  "version": "1.0.0",
+  "private": true,
+  "description": "새싹 금천 식권 맛집 지도 — Vercel + Neon Postgres 공유 웹앱",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
+  }
+}
