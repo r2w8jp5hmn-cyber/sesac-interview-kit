@@ -157,7 +157,7 @@
   }
   .nickbtn:active { transform: scale(.97); }
   .nickbtn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .nickbtn.empty { color: var(--label-2); }
+  .nickbtn.empty { color: var(--label-2); padding: 0 13px; font-size: 13px; }
 
   /* 상단 오른쪽: 내 찜·가봄 모아보기 토글 */
   .myfilters { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
@@ -922,6 +922,65 @@
   var nickReturn = null;
   var toastTimer = null;
   var suppressClick = false;
+
+  // ---------- helpers ----------
+  function $(id) { return document.getElementById(id); }
+  function h(tag, attrs) {
+    var e = document.createElement(tag);
+    if (attrs) {
+      for (var k in attrs) {
+        if (!Object.prototype.hasOwnProperty.call(attrs, k)) continue;
+        var v = attrs[k];
+        if (v == null || v === false) continue;
+        if (k === 'class') e.className = v;
+        else if (k === 'text') e.textContent = v;
+        else if (k.indexOf('on') === 0 && typeof v === 'function') e.addEventListener(k.slice(2).toLowerCase(), v);
+        else e.setAttribute(k, v === true ? '' : v);
+      }
+    }
+    for (var i = 2; i < arguments.length; i++) appendKid(e, arguments[i]);
+    return e;
+  }
+  function appendKid(e, kid) {
+    if (kid == null || kid === false) return;
+    if (Array.isArray(kid)) { kid.forEach(function (x) { appendKid(e, x); }); return; }
+    e.appendChild(typeof kid === 'string' ? document.createTextNode(kid) : kid);
+  }
+  function glyph(name, size, cls) {
+    var NS = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', 'glyph' + (cls ? ' ' + cls : ''));
+    svg.setAttribute('aria-hidden', 'true');
+    if (size) { svg.setAttribute('width', String(size)); svg.setAttribute('height', String(size)); svg.style.width = size + 'px'; svg.style.height = size + 'px'; }
+    var use = document.createElementNS(NS, 'use');
+    use.setAttribute('href', '#glyph-' + name);
+    use.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', '#glyph-' + name);
+    svg.appendChild(use);
+    return svg;
+  }
+  function norm(s) { return String(s || '').toLowerCase().replace(/\s+/g, ''); }
+  function fmtDist(d) {
+    if (d == null) return '거리 미확인';
+    if (d < 1000) return d + 'm';
+    return (d / 1000).toFixed(1) + 'km';
+  }
+  function timeAgo(iso) {
+    var t = Date.parse(iso);
+    if (!t) return '';
+    var diff = (Date.now() - t) / 1000;
+    if (diff < 0) diff = 0;
+    if (diff < 60) return '방금 전';
+    if (diff < 3600) return Math.floor(diff / 60) + '분 전';
+    if (diff < 86400) return Math.floor(diff / 3600) + '시간 전';
+    if (diff < 86400 * 7) return Math.floor(diff / 86400) + '일 전';
+    var dt = new Date(t);
+    return (dt.getMonth() + 1) + '/' + dt.getDate();
+  }
+  function trip(name) {              // CSS 토큰 "r g b" 를 숫자 배열로
+    var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    var p = v.split(/[\s,]+/).map(Number);
+    return [p[0] || 0, p[1] || 0, p[2] || 0];
+  }
 
   // 네이버 지도 링크 — 초기 765곳 + 새로 추가한 매장 모두 매장명·주소로 바로 검색되는 링크를 만든다.
   function naverMapUrl(m) {
