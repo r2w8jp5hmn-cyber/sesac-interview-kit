@@ -72,7 +72,30 @@ CREATE TABLE IF NOT EXISTS reactions(
   created_at TEXT NOT NULL,
   PRIMARY KEY (merchant_id, user_key)
 );
+CREATE TABLE IF NOT EXISTS events(
+  id BIGSERIAL PRIMARY KEY,
+  user_key TEXT NOT NULL DEFAULT '',
+  session_id TEXT NOT NULL DEFAULT '',
+  event_name TEXT NOT NULL,
+  merchant_id INTEGER,
+  meta JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_events_name_time ON events(event_name, created_at);
+CREATE INDEX IF NOT EXISTS idx_events_user ON events(user_key, created_at);
 `;
+
+// 행동 로그로 받는 이벤트 이름 (화이트리스트) — 여기 없는 이름은 저장하지 않는다.
+const EVENT_NAMES = [
+  'page_view', 'filter_change', 'search',
+  'random_open', 'random_reroll',
+  'merchant_open', 'map_click',
+  'fav_toggle', 'visited_toggle', 'top5_open',
+];
+const MAX_EVENTS_BATCH = 20;
+const MAX_UK_LEN = 64;
+const MAX_META_KEYS = 12;
+const MAX_META_VAL = 80;
 
 let pool = null;
 
@@ -418,10 +441,358 @@ async function serverError(res, e) {
   return send(res, 500, { ok: false, error: '서버 오류가 났어요. 잠시 후 다시 시도해 주세요.' });
 }
 
+// ------------------------------------------------------------ events (행동 로그)
+
+function eventKeyText(v) {
+  return String(v == null ? '' : v).replace(/[^A-Za-z0-9_:-]/g, '').slice(0, MAX_UK_LEN);
+}
+
+/** meta 는 얕은 객체만: 키 수·값 길이를 제한해 저장 용량과 악용을 막는다. */
+function cleanMeta(meta) {
+  if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return {};
+  const out = {};
+  let n = 0;
+  for (const k in meta) {
+    if (!Object.prototype.hasOwnProperty.call(meta, k)) continue;
+    if (n >= MAX_META_KEYS) break;
+    const kk = String(k).replace(/[^A-Za-z0-9_:-]/g, '').slice(0, 24);
+    if (!kk) continue;
+    let v = meta[k];
+    if (v === null || v === undefined) continue;
+    if (typeof v === 'string') v = v.slice(0, MAX_META_VAL);
+    else if (typeof v === 'number') { if (!isFinite(v)) continue; }
+    else if (typeof v !== 'boolean') continue;
+    out[kk] = v;
+    n++;
+  }
+  return out;
+}
+
+/** 행동 로그 1건 정규화. 화이트리스트에 없는 event_name 이면 null. */
+function cleanEvent(d) {
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+  const name = String(d.event_name == null ? '' : d.event_name).trim();
+  if (EVENT_NAMES.indexOf(name) < 0) return null;
+  let mid = null;
+  if (d.merchant_id !== null && d.merchant_id !== undefined && d.merchant_id !== '') {
+    const n = Number(d.merchant_id);
+    if (Number.isInteger(n) && n > 0 && n <= 2147483647) mid = n;
+  }
+  return {
+    user_key: eventKeyText(d.user_key),
+    session_id: eventKeyText(d.session_id),
+    event_name: name,
+    merchant_id: mid,
+    meta: cleanMeta(d.meta),
+  };
+}
+
+/** events 테이블에 batch INSERT (meta.version 은 건드리지 않는다 — 앱 데이터 변경이 아님) */
+async function insertEvents(rows) {
+  if (!rows || !rows.length) return 0;
+  await ensureReady();
+  const list = rows.slice(0, MAX_EVENTS_BATCH);
+  const vals = [], params = [];
+  let k = 1;
+  for (const r of list) {
+    vals.push('($' + k + ',$' + (k + 1) + ',$' + (k + 2) + ',$' + (k + 3) + ',$' + (k + 4) + '::jsonb)');
+    params.push(
+      r.user_key || '',
+      r.session_id || '',
+      r.event_name,
+      r.merchant_id == null ? null : r.merchant_id,
+      JSON.stringify(r.meta || {})
+    );
+    k += 5;
+  }
+  const client = await getPool().connect();
+  try {
+    await client.query(
+      'INSERT INTO events(user_key, session_id, event_name, merchant_id, meta) VALUES ' + vals.join(','),
+      params
+    );
+    return list.length;
+  } finally {
+    client.release();
+  }
+}
+
+// 기능별 한국어 라벨 (통계 리포트용)
+const EVENT_LABELS = {
+  page_view: '페이지뷰',
+  filter_change: '필터 변경',
+  search: '검색',
+  random_open: '랜덤 뽑기 열기',
+  random_reroll: '랜덤 다시 뽑기',
+  merchant_open: '매장 상세 열기',
+  map_click: '네이버 지도 클릭',
+  fav_toggle: '찜(♡) 토글',
+  visited_toggle: '가봄(✓) 토글',
+  top5_open: '👍 TOP 5 클릭',
+};
+
+/** 통계 리포트용 집계 (모든 시간대 지표는 Asia/Seoul 기준) */
+async function readStats() {
+  await ensureReady();
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+
+    const sum = (await client.query(`
+      SELECT
+        (SELECT COUNT(*)::int FROM events) AS events_total,
+        (SELECT COUNT(DISTINCT user_key)::int FROM events WHERE user_key <> '') AS unique_users,
+        (SELECT COUNT(DISTINCT session_id)::int FROM events WHERE session_id <> '') AS sessions,
+        (SELECT COUNT(*)::int FROM events WHERE event_name = 'page_view') AS page_views,
+        (SELECT COUNT(*)::int FROM events WHERE event_name = 'map_click') AS map_clicks,
+        (SELECT COUNT(*)::int FROM events WHERE event_name = 'random_open') AS random_open,
+        (SELECT COUNT(*)::int FROM events WHERE event_name = 'random_reroll') AS random_reroll,
+        (SELECT COUNT(*)::int FROM logs) AS logs,
+        (SELECT COUNT(*)::int FROM reviews) AS reviews,
+        (SELECT COUNT(*)::int FROM reactions) AS reactions
+    `)).rows[0];
+
+    const hourlyRows = (await client.query(`
+      SELECT EXTRACT(HOUR FROM created_at AT TIME ZONE 'Asia/Seoul')::int AS hour,
+             COUNT(*)::int AS events,
+             COUNT(*) FILTER (WHERE event_name = 'page_view')::int AS visits,
+             COUNT(DISTINCT user_key) FILTER (WHERE user_key <> '')::int AS users
+      FROM events
+      GROUP BY 1 ORDER BY 1
+    `)).rows;
+
+    const nameRows = (await client.query(`
+      SELECT event_name,
+             COUNT(*)::int AS count,
+             COUNT(DISTINCT user_key) FILTER (WHERE user_key <> '')::int AS users
+      FROM events
+      GROUP BY event_name ORDER BY count DESC, event_name ASC
+    `)).rows;
+
+    const sourceRows = (await client.query(`
+      SELECT COALESCE(NULLIF(meta->>'source', ''), 'unknown') AS source, COUNT(*)::int AS count
+      FROM events WHERE event_name = 'map_click'
+      GROUP BY 1 ORDER BY count DESC, source ASC
+    `)).rows;
+
+    const filterRows = (await client.query(`
+      SELECT COALESCE(NULLIF(meta->>'filter', ''), 'unknown') AS filter,
+             COALESCE(NULLIF(meta->>'value', ''), '') AS value,
+             COUNT(*)::int AS count
+      FROM events WHERE event_name = 'filter_change'
+      GROUP BY 1, 2 ORDER BY 1 ASC, count DESC, value ASC
+    `)).rows;
+
+    const searchRows = (await client.query(`
+      SELECT COALESCE(NULLIF(meta->>'q', ''), '') AS q, COUNT(*)::int AS count
+      FROM events WHERE event_name = 'search'
+      GROUP BY 1 ORDER BY count DESC, q ASC LIMIT 10
+    `)).rows;
+
+    const conv = (await client.query(`
+      WITH r AS (
+        SELECT DISTINCT session_id FROM events
+        WHERE session_id <> '' AND event_name IN ('random_open', 'random_reroll')
+      ), m AS (
+        SELECT DISTINCT session_id FROM events
+        WHERE session_id <> '' AND event_name = 'map_click' AND meta->>'source' = 'random'
+      ), ma AS (
+        SELECT DISTINCT session_id FROM events
+        WHERE session_id <> '' AND event_name = 'map_click'
+      ), ru AS (
+        SELECT DISTINCT user_key FROM events
+        WHERE user_key <> '' AND event_name IN ('random_open', 'random_reroll')
+      ), mu AS (
+        SELECT DISTINCT user_key FROM events
+        WHERE user_key <> '' AND event_name = 'map_click' AND meta->>'source' = 'random'
+      )
+      SELECT
+        (SELECT COUNT(*)::int FROM r) AS random_sessions,
+        (SELECT COUNT(*)::int FROM r JOIN m USING (session_id)) AS mapped_sessions,
+        (SELECT COUNT(*)::int FROM r JOIN ma USING (session_id)) AS mapped_any_sessions,
+        (SELECT COUNT(*)::int FROM ru) AS random_users,
+        (SELECT COUNT(*)::int FROM ru JOIN mu USING (user_key)) AS mapped_users
+    `)).rows[0];
+
+    const statusRows = (await client.query(`
+      WITH latest AS (
+        SELECT DISTINCT ON (merchant_id) merchant_id, status
+        FROM logs ORDER BY merchant_id, id DESC
+      )
+      SELECT COALESCE(l.status, m.base_status) AS status, COUNT(*)::int AS count
+      FROM merchants m LEFT JOIN latest l ON l.merchant_id = m.id
+      GROUP BY 1
+    `)).rows;
+
+    const loggedRow = (await client.query(
+      'SELECT COUNT(DISTINCT merchant_id)::int AS logged_merchants FROM logs'
+    )).rows[0];
+
+    const dailyRows = (await client.query(`
+      WITH days AS (
+        SELECT ((NOW() AT TIME ZONE 'Asia/Seoul')::date - g) AS d
+        FROM generate_series(0, 29) AS g
+      ), ev AS (
+        SELECT (created_at AT TIME ZONE 'Asia/Seoul')::date AS d,
+               COUNT(*)::int AS events,
+               COUNT(DISTINCT user_key) FILTER (WHERE user_key <> '')::int AS dau,
+               COUNT(*) FILTER (WHERE event_name = 'page_view')::int AS page_views
+        FROM events
+        GROUP BY 1
+      )
+      SELECT to_char(days.d, 'YYYY-MM-DD') AS date,
+             COALESCE(ev.dau, 0)::int AS dau,
+             COALESCE(ev.events, 0)::int AS events,
+             COALESCE(ev.page_views, 0)::int AS page_views
+      FROM days LEFT JOIN ev ON ev.d = days.d
+      ORDER BY days.d ASC
+    `)).rows;
+
+    const topLiked = (await client.query(`
+      SELECT r.merchant_id AS merchant_id, COALESCE(m.name, '') AS name, COUNT(*)::int AS count
+      FROM reactions r LEFT JOIN merchants m ON m.id = r.merchant_id
+      GROUP BY r.merchant_id, m.name
+      ORDER BY count DESC, r.merchant_id ASC LIMIT 10
+    `)).rows;
+
+    const topMapped = (await client.query(`
+      SELECT e.merchant_id AS merchant_id, COALESCE(m.name, '') AS name, COUNT(*)::int AS count
+      FROM events e LEFT JOIN merchants m ON m.id = e.merchant_id
+      WHERE e.event_name = 'map_click' AND e.merchant_id IS NOT NULL
+      GROUP BY e.merchant_id, m.name
+      ORDER BY count DESC, e.merchant_id ASC LIMIT 10
+    `)).rows;
+
+    await client.query('COMMIT');
+
+    // -------- JS 에서 모양 맞추기 --------
+    const hourly = [];
+    const byHour = {};
+    for (const r of hourlyRows) byHour[r.hour] = r;
+    for (let hh = 0; hh < 24; hh++) {
+      const r = byHour[hh] || { events: 0, visits: 0, users: 0 };
+      hourly.push({ hour: hh, events: r.events || 0, visits: r.visits || 0, users: r.users || 0 });
+    }
+    const lunchEvents = hourly[11].events + hourly[12].events + hourly[13].events;
+    const lunchVisits = hourly[11].visits + hourly[12].visits + hourly[13].visits;
+    const allEvents = sum.events_total || 0;
+    const allVisits = sum.page_views || 0;
+    const lunch_peak = {
+      from_hour: 11, to_hour: 13,
+      events: lunchEvents,
+      share: allEvents > 0 ? lunchEvents / allEvents : 0,
+      visits: lunchVisits,
+      visit_share: allVisits > 0 ? lunchVisits / allVisits : 0,
+    };
+
+    const counts = {};
+    for (const r of nameRows) counts[r.event_name] = r;
+    const features = [];
+    for (const name of EVENT_NAMES) {
+      const r = counts[name];
+      features.push({
+        name: name,
+        label: EVENT_LABELS[name] || name,
+        count: r ? r.count : 0,
+        users: r ? r.users : 0,
+        share: allEvents > 0 ? (r ? r.count : 0) / allEvents : 0,
+        kind: 'event',
+      });
+    }
+    features.push({ name: 'logs', label: '검증 기록 (logs)', count: sum.logs, users: null, share: null, kind: 'table' });
+    features.push({ name: 'reactions', label: '좋아요 (reactions)', count: sum.reactions, users: null, share: null, kind: 'table' });
+    features.push({ name: 'reviews', label: '리뷰 (reviews)', count: sum.reviews, users: null, share: null, kind: 'table' });
+    features.sort(function (a, b) { return (b.count - a.count) || (a.name < b.name ? -1 : 1); });
+
+    const random_opens = sum.random_open || 0;
+    const random_rerolls = sum.random_reroll || 0;
+    const rs = conv.random_sessions || 0;
+    const ms = conv.mapped_sessions || 0;
+    const ru = conv.random_users || 0;
+    const mu = conv.mapped_users || 0;
+    const conversions = {
+      random_sessions: rs,
+      random_to_map_sessions: ms,
+      random_to_map_rate: rs > 0 ? ms / rs : 0,
+      random_any_map_sessions: conv.mapped_any_sessions || 0,
+      random_users: ru,
+      random_to_map_users: mu,
+      random_to_map_user_rate: ru > 0 ? mu / ru : 0,
+      random_opens: random_opens,
+      random_rerolls: random_rerolls,
+      avg_rerolls_per_open: random_opens > 0 ? random_rerolls / random_opens : 0,
+      avg_rerolls_per_session: rs > 0 ? random_rerolls / rs : 0,
+    };
+
+    const st = { g: 0, b: 0, y: 0, r: 0 };
+    let totalMerchants = 0;
+    for (const r of statusRows) {
+      const c = r.count || 0;
+      totalMerchants += c;
+      if (r.status in st) st[r.status] += c; else st.b += c;
+    }
+    const verified = st.g + st.r;
+    const merchants = {
+      total: totalMerchants,
+      green: st.g,
+      red: st.r,
+      blue: st.b,
+      yellow: st.y,
+      verified: verified,
+      verified_rate: totalMerchants > 0 ? verified / totalMerchants : 0,
+      green_ratio_of_verified: verified > 0 ? st.g / verified : 0,
+      red_ratio_of_verified: verified > 0 ? st.r / verified : 0,
+      logged_merchants: loggedRow ? loggedRow.logged_merchants : 0,
+    };
+
+    return {
+      generated_at: nowIso(),
+      generated_at_kst: kstNowString(),
+      summary: {
+        unique_users: sum.unique_users,
+        sessions: sum.sessions,
+        page_views: sum.page_views,
+        events_total: sum.events_total,
+        logs: sum.logs,
+        reviews: sum.reviews,
+        reactions: sum.reactions,
+        map_clicks: sum.map_clicks,
+        random_open: random_opens,
+        random_reroll: random_rerolls,
+        random_draws: random_opens + random_rerolls,
+      },
+      hourly: hourly,
+      lunch_peak: lunch_peak,
+      features: features,
+      map_click_sources: sourceRows,
+      filter_breakdown: filterRows,
+      search_top: searchRows.filter(function (r) { return r.q; }),
+      conversions: conversions,
+      merchants: merchants,
+      daily: dailyRows,
+      top_liked: topLiked,
+      top_map_clicked: topMapped,
+    };
+  } catch (e) {
+    try { await client.query('ROLLBACK'); } catch (_) {}
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+/** 이 시각의 KST 표기 (예: 2026-12-21 23:55:01 KST) */
+function kstNowString() {
+  const d = new Date(Date.now() + 9 * 3600 * 1000);
+  return d.toISOString().replace('T', ' ').slice(0, 19) + ' KST';
+}
+
 module.exports = {
   CAMPUS, CATS, STATUS_CHARS,
   MAX_NICK, MAX_NOTE, MAX_REVIEW, MAX_NAME, MAX_ADDR, MAX_MEMO,
+  EVENT_NAMES, MAX_EVENTS_BATCH, EVENT_LABELS,
   ensureReady, readLoad, withWrite, attachLoad, buildLoad, bumpVersion, merchantExists, readThumbs, getMerchantForEdit,
   cleanText, userKey, payload, parseMid, normalizeMapUrl, geocodeInfo, nowIso,
+  cleanEvent, cleanMeta, insertEvents, readStats, kstNowString,
   send, err, serverError,
 };

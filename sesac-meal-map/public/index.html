@@ -890,6 +890,34 @@
     } catch (e) { UID = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12); }
     try { localStorage.setItem('sesac_meal_uid', UID); } catch (e) {}
   }
+  // 사용 행동 로그 (포트폴리오·PM 인사이트용) — 기기 키(UID)는 재사용, 세션 키는 탭을 열 때마다 새로
+  var SID = '';
+  try { SID = sessionStorage.getItem('sesac_meal_sid') || ''; } catch (e) { SID = ''; }
+  if (!SID) {
+    try {
+      SID = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('s' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+    } catch (e) { SID = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+    try { sessionStorage.setItem('sesac_meal_sid', SID); } catch (e) {}
+  }
+  // 비동기 전송 — UI를 막지 않고, 실패해도 토스트·에러를 띄우지 않는다
+  function trackEvent(name, merchantId, meta) {
+    try {
+      var body = JSON.stringify({
+        user_key: UID,
+        session_id: SID,
+        event_name: name,
+        merchant_id: (merchantId == null ? null : merchantId),
+        meta: meta || {}
+      });
+      fetch('/api/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: body,
+        keepalive: true,
+        cache: 'no-store'
+      }).catch(function () {});
+    } catch (e) {}
+  }
   // 찜·가봤어요 — 개인 기록이라 서버 DB에 섞지 않고 이 기기 localStorage 에만 저장한다
   var FAV_KEY = 'sesac_meal_favs';
   var VIS_KEY = 'sesac_meal_visited';
@@ -909,12 +937,15 @@
   function toggleMy(kind, id) {
     var isFav = kind === 'fav';
     var set = isFav ? S.favs : S.visited;
-    if (set.has(id)) set.delete(id); else set.add(id);
+    var active;
+    if (set.has(id)) { set.delete(id); active = false; } else { set.add(id); active = true; }
     saveIdSet(isFav ? FAV_KEY : VIS_KEY, set);
+    trackEvent(isFav ? 'fav_toggle' : 'visited_toggle', id, { active: active });
   }
 
   var AD = { status: 'g' };                              // 매장 추가 시트 임시 상태
-  var R = { id: null };                                  // 랜덤 뽑기 결과 id
+  var R = { id: null, rerolls: 0 };                      // 랜덤 뽑기 결과 id + 다시 뽑기 횟수
+  var detailSource = 'detail';                            // 상세 시트로 들어온 경로 (지도 클릭 출처 기록용)
   var sheetKind = null;
   var sheetMerchantId = null;
   var sheetKey = '';
@@ -987,12 +1018,15 @@
     var q = (m.name + ' ' + (m.addr || '금천구')).replace(/\s+/g, ' ').trim();
     return 'https://m.map.naver.com/search?query=' + encodeURIComponent(q);
   }
-  function anchorFor(m) {
+  function anchorFor(m, source) {
     var d = S.dyn[String(m.id)];
     var a = document.createElement('a');
     a.setAttribute('target', '_blank');
     a.setAttribute('rel', 'noopener noreferrer');
     a.setAttribute('href', (d && d.mu) ? String(d.mu).replace(/ /g, '%20') : naverMapUrl(m));
+    a.addEventListener('click', function () {
+      trackEvent('map_click', m.id, { source: source || 'detail' });
+    });
     return a;
   }
   function paintAnchor(a, cls, label, iconSize, aria) {
@@ -1245,6 +1279,7 @@
         onclick: function () {
           S.show[code] = !S.show[code];
           S.page = 40;
+          trackEvent('filter_change', null, { filter: 'status', value: code, active: S.show[code] });
           renderAll();
         }
       }, h('span', { text: ST[code].short }), h('span', { class: 'cnt', text: String(counts[code] || 0) }));
@@ -1256,7 +1291,7 @@
     RADII.forEach(function (pair) {
       rseg.appendChild(h('button', {
         type: 'button', 'aria-pressed': S.radius === pair[0] ? 'true' : 'false', text: pair[1],
-        onclick: function () { if (S.radius !== pair[0]) { S.radius = pair[0]; S.page = 40; renderAll(); } }
+        onclick: function () { if (S.radius !== pair[0]) { S.radius = pair[0]; S.page = 40; trackEvent('filter_change', null, { filter: 'radius', value: String(pair[0]) }); renderAll(); } }
       }));
     });
     var sseg = $('sortSeg');
@@ -1265,7 +1300,7 @@
       sseg.appendChild(h('button', {
         type: 'button', 'aria-pressed': S.sort === pair[0] ? 'true' : 'false', text: pair[1],
         title: '비플식권 성공 매장을 먼저 보여 주고, 그 안에서 ' + pair[1],
-        onclick: function () { if (S.sort !== pair[0]) { S.sort = pair[0]; S.page = 40; renderAll(); } }
+        onclick: function () { if (S.sort !== pair[0]) { S.sort = pair[0]; S.page = 40; trackEvent('filter_change', null, { filter: 'sort', value: pair[0] }); renderAll(); } }
       }));
     });
 
@@ -1273,12 +1308,12 @@
     csc.textContent = '';
     csc.appendChild(h('button', {
       class: 'chip', type: 'button', 'aria-pressed': S.cat === -1 ? 'true' : 'false', text: '전체',
-      onclick: function () { if (S.cat !== -1) { S.cat = -1; S.page = 40; renderAll(); } }
+      onclick: function () { if (S.cat !== -1) { S.cat = -1; S.page = 40; trackEvent('filter_change', null, { filter: 'category', value: '전체' }); renderAll(); } }
     }));
     S.cats.forEach(function (name, idx) {
       csc.appendChild(h('button', {
         class: 'chip', type: 'button', 'aria-pressed': S.cat === idx ? 'true' : 'false', text: name,
-        onclick: function () { if (S.cat !== idx) { S.cat = idx; S.page = 40; renderAll(); } }
+        onclick: function () { if (S.cat !== idx) { S.cat = idx; S.page = 40; trackEvent('filter_change', null, { filter: 'category', value: name }); renderAll(); } }
       }));
     });
 
@@ -1301,7 +1336,7 @@
     list.forEach(function (m, i) {
       sc.appendChild(h('button', {
         class: 't5card', type: 'button',
-        onclick: function () { openDetail(m.id); }
+        onclick: function () { trackEvent('top5_open', m.id, { rank: i + 1 }); openDetail(m.id, 'top5'); }
       },
         h('div', { class: 't5top' }, h('span', { class: 't5rank', text: String(i + 1) }), h('span', { text: '👍 ' + thumbs(m.id) })),
         h('span', { class: 't5name', text: m.name }),
@@ -1405,7 +1440,7 @@
       myIconBtn('visited', m)
     ));
 
-    var a = anchorFor(m);
+    var a = anchorFor(m, 'list');
     paintAnchor(a, 'maplink', '지도', 14, m.name + ' 네이버 지도에서 보기');
     card.appendChild(h('div', { class: 'msub' },
       h('span', { class: 'mmeta' },
@@ -1627,12 +1662,15 @@
     sheetKind = null;
     sheetMerchantId = null;
     sheetKey = '';
+    detailSource = 'detail';
     $('sheetRoot').hidden = true;
     $('sheetInner').textContent = '';
     document.body.style.overflow = '';
     if (S.loaded) { renderNick(); renderFilters(); renderTop5(); renderList(); }   // 시트가 열려 있는 동안 들어온 변경도 반영
   }
-  function openDetail(id) {
+  function openDetail(id, src) {
+    detailSource = src || 'detail';
+    trackEvent('merchant_open', id, detailSource === 'detail' ? {} : { source: detailSource });
     openSheet('detail', id);
   }
   function renderSheet() {
@@ -1715,7 +1753,7 @@
     if (m.addr) root.appendChild(h('p', { class: 'daddr', text: m.addr }));
 
     var links = h('div', { class: 'dlinks' });
-    var a = anchorFor(m);
+    var a = anchorFor(m, detailSource);
     paintAnchor(a, 'btn primary mapbtn', '네이버 지도에서 보기', 18, m.name + ' 네이버 지도에서 보기');
     links.appendChild(a);
     links.appendChild(h('button', { class: 'btn editbtn', type: 'button', onclick: function () { openSheet('edit', m.id); } }, '수정'));
@@ -1897,7 +1935,7 @@
         onclick: function () { openDetail(m.id); }
       }, '상세 보기')
     ));
-    var a = anchorFor(m);
+    var a = anchorFor(m, 'random');
     paintAnchor(a, 'btn secondary wide mapbtn', '네이버 지도에서 보기', 18, m.name + ' 네이버 지도에서 보기');
     root.appendChild(h('div', { class: 'gap8' }, a));
     return root;
@@ -1911,6 +1949,8 @@
       while (pick.id === R.id && guard < 20) { pick = pool[Math.floor(Math.random() * pool.length)]; guard++; }
     }
     R.id = pick.id;
+    R.rerolls = (R.rerolls || 0) + 1;
+    trackEvent('random_reroll', pick.id, { reroll_count: R.rerolls });
     renderSheet();
   }
 
@@ -1986,18 +2026,30 @@
   function toggleMode(mode) {
     S.mode = (S.mode === mode) ? null : mode;
     S.page = 40;
+    trackEvent('filter_change', null, { filter: 'mode', value: S.mode || 'all' });
     renderAll();
     try { window.scrollTo({ top: 0 }); } catch (e) {}
   }
   $('favBtn').addEventListener('click', function () { toggleMode('fav'); });
   $('visitedBtn').addEventListener('click', function () { toggleMode('visited'); });
   $('sheetBackdrop').addEventListener('click', closeSheet);
+  var searchTrackTimer = null;
   $('q').addEventListener('input', function () {
     S.q = this.value;
     $('qClear').hidden = !S.q;
     S.page = 40;
     renderFilters();
     renderList();
+    if (searchTrackTimer) { clearTimeout(searchTrackTimer); searchTrackTimer = null; }
+    var term = S.q.trim();
+    if (term) {
+      searchTrackTimer = setTimeout(function () {
+        searchTrackTimer = null;
+        var cur = S.q.trim();
+        if (!cur) return;
+        trackEvent('search', null, { q: cur.slice(0, 40), results: filtered().length });
+      }, 500);
+    }
   });
   $('qClear').addEventListener('click', function () {
     S.q = ''; $('q').value = ''; $('qClear').hidden = true; S.page = 40;
@@ -2021,6 +2073,8 @@
       return;
     }
     R.id = pool[Math.floor(Math.random() * pool.length)].id;
+    R.rerolls = 0;
+    trackEvent('random_open', R.id, { reroll_count: 0, pool_size: pool.length });
     openSheet('random');
   });
   $('addBtn').addEventListener('click', function () { AD.status = 'g'; openSheet('add'); });
@@ -2040,6 +2094,7 @@
   renderAll();
   if (!INIT) refreshFromServer().then(function () { renderList(); });
   loadMe().then(function () { renderAll(); });
+  trackEvent('page_view', null, {});
 })();
 </script>
 </body>

@@ -11,13 +11,17 @@ Neon Postgres에 쌓이고, 모두의 화면에 15초 이내(또는 화면을 �
 ## 구조
 
 - `public/index.html` — 프론트엔드 한 파일 (HTML/CSS/JS). `localStorage`에 닉네임(`sesac_meal_nick`)·기기 고유키(`sesac_meal_uid`)·찜(`sesac_meal_favs`)·가봤어요(`sesac_meal_visited`) 보관.
-- `api/*.js` — Vercel Node 서버리스 함수
+- `api/*.js` — Vercel Node 서버리스 함수 (총 11개, Hobby 플랜 한도 12개 이내)
   - `GET  /api/load[?v=<버전>]` — 전체 스냅샷. 버전이 그대로면 `{v, same:true}`만 (폴링 트래픽 절약)
   - `GET  /api/me` — 내가 👍 누른 매장 (`X-User` 헤더)
   - `POST /api/verify` · `POST /api/verify/undo` · `POST /api/verify/delete`
   - `POST /api/review` · `POST /api/thumb`
   - `POST /api/merchants` · `POST /api/merchant/edit`
+  - `POST /api/event` — 행동 로그 1건(또는 최대 20건 배열)을 `events` 테이블에 저장. `event_name` 화이트리스트 + 길이 제한
+  - `GET  /api/stats?key=<STATS_KEY>` — 관리자 전용 통계 리포트 (기본 HTML, `?format=json` 이면 JSON). 키는 `STATS_KEY` 환경변수(미설정 시 기본값)로만 확인하고 프론트엔드에는 넣지 않는다
 - `lib/db.js` — Neon Postgres 스키마·시드·스냅샷 빌드. 쓰기는 트랜잭션 + `meta.version` 증가.
+  - `events` 테이블 — `page_view`, `filter_change`, `search`, `random_open`, `random_reroll`, `merchant_open`, `map_click`, `fav_toggle`, `visited_toggle`, `top5_open` 을 익명 기기키(`user_key`)·세션키(`session_id`)와 함께 기록 (앱 데이터 변경이 아니므로 `meta.version` 은 올리지 않음)
+  - `/api/stats` 집계 — KST 시간대별 분포·점심 피크(11~13시) 비중, 기능별 사용량, 랜덤→지도 클릭 전환율, 평균 다시 뽑기 횟수, 765곳 검증 현황, 최근 30일 DAU/이벤트 추이, 좋아요/지도 클릭 TOP 10
 - `lib/seed.json` — 초기 765곳 (Pickle 미니앱 `seed.py`에서 추출)
 
 ## 동시성
