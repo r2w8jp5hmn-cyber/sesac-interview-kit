@@ -11,6 +11,7 @@ Neon Postgres에 쌓이고, 모두의 화면에 15초 이내(또는 화면을 �
 ## 구조
 
 - `public/index.html` — 프론트엔드 한 파일 (HTML/CSS/JS). `localStorage`에 닉네임(`sesac_meal_nick`)·기기 고유키(`sesac_meal_uid`)·찜(`sesac_meal_favs`)·가봤어요(`sesac_meal_visited`) 보관.
+- `public/images/categories/*.jpg` — 랜덤 뽑기 결과 카드용 카테고리 대표 음식 이미지 7장(720×405, 한식/중식/일식/양식/분식·간편식/치킨·피자 + 기본 fallback). 실제 매장 음식 사진이 아니며 화면에 `대표 이미지` 배지와 안내 문구를 함께 표시한다.
 - `api/*.js` — Vercel Node 서버리스 함수 (총 11개, Hobby 플랜 한도 12개 이내)
   - `GET  /api/load[?v=<버전>]` — 전체 스냅샷. 버전이 그대로면 `{v, same:true}`만 (폴링 트래픽 절약)
   - `GET  /api/me` — 내가 👍 누른 매장 (`X-User` 헤더)

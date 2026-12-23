@@ -713,10 +713,39 @@
   .hero {
     background: linear-gradient(135deg, #14181F 0%, #1B2430 55%, #263649 100%);
     border-radius: 16px;
-    padding: 22px 18px 20px;
+    padding: 0;
     color: #FFFFFF;
     overflow: hidden;
   }
+  .hero-imgwrap { position: relative; aspect-ratio: 16 / 9; background: #202A36; }
+  .hero-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .hero-imgwrap::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 44%;
+    background: linear-gradient(to bottom, rgb(20 24 31 / 0), rgb(20 24 31 / .9));
+    pointer-events: none;
+  }
+  .hero-badge {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: rgb(15 20 26 / .72);
+    color: #FFFFFF;
+    font-size: 11.5px;
+    font-weight: 700;
+    line-height: 1.45;
+    letter-spacing: -0.01em;
+    box-shadow: 0 1px 6px rgb(0 0 0 / .28);
+  }
+  .hero-body { padding: 14px 18px 20px; }
+  .hero-imgcap { margin: -2px 0 10px; font-size: 11.5px; color: rgb(255 255 255 / .62); }
   .hero-kicker { margin: 0; font-size: 13px; font-weight: 600; color: rgb(255 255 255 / .82); }
   .hero-name { margin: 8px 0 4px; font-size: 27px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.2; text-wrap: balance; }
   .hero-meta { margin: 0; font-size: 14px; color: rgb(255 255 255 / .84); }
@@ -1910,18 +1939,45 @@
   }
 
   // ---------- random sheet ----------
+  // 카테고리별 대표 음식 이미지 (정적 파일, public/images/categories/) — 실제 매장 음식 사진이 아님
+  var CAT_IMAGES = [
+    ['한식', 'korean.jpg'], ['중식', 'chinese.jpg'], ['일식', 'japanese.jpg'], ['양식', 'western.jpg'],
+    ['분식', 'snack.jpg'], ['치킨', 'chicken.jpg'], ['피자', 'chicken.jpg']
+  ];
+  var CAT_IMAGE_DEFAULT = 'images/categories/default.jpg';
+  function catImage(catName) {
+    var name = catName || '';
+    for (var i = 0; i < CAT_IMAGES.length; i++) {
+      if (name.indexOf(CAT_IMAGES[i][0]) >= 0) return 'images/categories/' + CAT_IMAGES[i][1];
+    }
+    return CAT_IMAGE_DEFAULT;
+  }
   function buildRandom() {
     var m = S.byId.get(R.id);
     if (!m) { closeSheet(); return null; }
     var pool = randomPool();
+    var catName = S.cats[m.cat] || '';
     var root = h('div');
     root.appendChild(sheetTop(''));
+    var heroImg = h('img', {
+      class: 'hero-img', src: catImage(catName), alt: (catName || '음식') + ' 대표 이미지',
+      width: '720', height: '405', decoding: 'async'
+    });
+    heroImg.addEventListener('error', function () {
+      if (heroImg.getAttribute('data-fallback') === '1' || heroImg.src.indexOf('/images/categories/default.jpg') >= 0) return;
+      heroImg.setAttribute('data-fallback', '1');
+      heroImg.src = CAT_IMAGE_DEFAULT;
+    });
     root.appendChild(h('div', { class: 'hero' },
-      h('p', { class: 'hero-kicker', text: '🎲 오늘의 점심' }),
-      h('h2', { class: 'hero-name', text: m.name }),
-      h('p', { class: 'hero-meta', text: (S.cats[m.cat] || '기타') + ' · ' + fmtDist(m.dist) }),
-      h('p', { class: 'hero-status' }, ST[m.status].short),
-      thumbs(m.id) ? h('p', { class: 'herolike', text: '👍 맛있어요 ' + thumbs(m.id) }) : null
+      h('div', { class: 'hero-imgwrap' }, heroImg, h('span', { class: 'hero-badge', text: '대표 이미지' })),
+      h('div', { class: 'hero-body' },
+        h('p', { class: 'hero-imgcap', text: '카테고리 대표 이미지 · 실제 매장 음식과 다를 수 있어요' }),
+        h('p', { class: 'hero-kicker', text: '🎲 오늘의 점심' }),
+        h('h2', { class: 'hero-name', text: m.name }),
+        h('p', { class: 'hero-meta', text: (S.cats[m.cat] || '기타') + ' · ' + fmtDist(m.dist) }),
+        h('p', { class: 'hero-status' }, ST[m.status].short),
+        thumbs(m.id) ? h('p', { class: 'herolike', text: '👍 맛있어요 ' + thumbs(m.id) }) : null
+      )
     ));
     var catLabel = S.cat >= 0 ? S.cats[S.cat] : '전체';
     root.appendChild(h('p', { class: 'randomhint', text: '후보 ' + pool.length + '곳 중 · ' + radiusLabel() + ' · ' + catLabel + ' · 식사만' }));
