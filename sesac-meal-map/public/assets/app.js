@@ -30,13 +30,13 @@
 
   var CAMPUS = null, CATS = [], PLACES = [], BYID = new Map();
   var markerEls = {}, markerObjs = {}, campusEl = null, gpsMarkerObj = null, gpsEl = null;
-  var map = null, booted = false, layoutRaf = null;
+  var map = null, booted = false, layoutRaf = null, lastZoomBucket = null;
 
   var S = {
     f: {dist:500, cat:null, q:'', qRaw:''},     /* 기본 반경 500m (점심 1시간 기준) */
     show: {g:true, b:true, y:false, r:false},   /* 실서비스 기본 노출: 🟢·🔵 */
     sort: 'dist',
-    sel: null, hot: null, peek: false,
+    sel: null, hot: null, peek: false, cluster: null,
     gps: null, v: null, writing: false
   };
   window.__mealState = S;
@@ -54,6 +54,10 @@
     var s = String(name || '').replace(/\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim();
     if (!s) s = String(name || '');
     return s.length > 12 ? s.slice(0, 11) + '…' : s;
+  }
+  function campusShort(name){
+    var s = String(name || '새싹 금천캠퍼스').replace(/\s*캠퍼스\s*$/, '').trim();
+    return s || '캠퍼스';
   }
 
   /* ---------- projection helpers (MapLibre world = 512 * 2^z) ---------- */
@@ -151,9 +155,18 @@
     map.touchZoomRotate.disableRotation();
 
     map.on('movestart', function(){ window.__mapIdle = false; });
-    map.on('move', function(){ scheduleLayout(); });
-    map.on('moveend', function(){ zoomClass(); renderPeek(); scheduleLayout(); });
-    map.on('idle', function(){ window.__mapIdle = true; window.__mapIdleSeq += 1; scheduleLayout(); });
+    // 라벨 충돌·'외 N곳' 재계산은 오직 줌이 바뀔 때(0.25단계/줌 종료)만 — 일반 팬(move/moveend)에서는 절대 다시 배치하지 않는다
+    map.on('moveend', function(){ zoomClass(); });
+    map.on('zoom', function(){
+      var b = Math.round(map.getZoom() * 4);
+      if (b !== lastZoomBucket) { lastZoomBucket = b; zoomClass(); scheduleLayout(); }
+    });
+    map.on('zoomend', function(){
+      lastZoomBucket = Math.round(map.getZoom() * 4);
+      zoomClass();
+      scheduleLayout();
+    });
+    map.on('idle', function(){ window.__mapIdle = true; window.__mapIdleSeq += 1; });
     map.on('error', function(e){ console.error('map error: ' + (e && e.error ? e.error.message : e)); });
     map.on('rotate', syncCompass);
     map.on('rotateend', syncCompass);
@@ -174,7 +187,7 @@
     return '<div class="lpin ' + p.status + '" data-id="' + p.id + '" role="button" aria-label="' + esc(aria) + '">' +
              '<span class="pdot" aria-hidden="true"></span>' +
              '<span class="ptxt">' +
-               '<span class="nm">' + esc(p.short) + '</span>' +
+               '<span class="nmrow"><span class="nm">' + esc(p.short) + '</span><span class="more"></span></span>' +
                '<span class="sub">' + esc(p.cshort) + '</span>' +
              '</span>' +
            '</div>' +
@@ -188,7 +201,7 @@
     el.style.width = '0'; el.style.height = '0'; el.style.overflow = 'visible';
     el.innerHTML = pinHtml(p);
     el.dataset.sig = sigOf(p);
-    el.addEventListener('click', function(e){ e.stopPropagation(); openSheet(p.id); });
+    el.addEventListener('click', function(e){ e.stopPropagation(); pinTap(p.id); });
     var mk = new maplibregl.Marker({element: el, anchor: 'center'}).setLngLat([p.lon, p.lat]).addTo(map);
     markerEls[p.id] = el;
     markerObjs[p.id] = mk;
@@ -199,7 +212,7 @@
     campusEl.className = 'campuswrap';
     campusEl.style.width = '0'; campusEl.style.height = '0'; campusEl.style.overflow = 'visible';
     campusEl.style.zIndex = '900';
-    campusEl.innerHTML = '<div class="campus"><span class="cd"></span><span class="cl">' + esc(CAMPUS.name || '새싹 금천캠퍼스') + '</span></div>';
+    campusEl.innerHTML = '<div class="campus"><span class="cd"></span><span class="cl">' + esc(campusShort(CAMPUS.name)) + '</span></div>';
     new maplibregl.Marker({element: campusEl, anchor: 'center'}).setLngLat([CAMPUS.lon, CAMPUS.lat]).addTo(map);
   }
   function syncMarkers(){
@@ -235,29 +248,38 @@
   var DOT_BOX = 14;
 
   function measurePins(){
-    var restore = [];
-    PLACES.forEach(function(p){
-      var el = markerEls[p.id];
-      if (!el) return;
-      var off = el.classList.contains('is-off');
-      if (el.style.display === 'none' || off) {
-        restore.push({el:el, disp: el.style.display, off: off});
-        el.style.setProperty('display', 'block', 'important');
-        el.classList.remove('is-off');
-      }
-    });
+    var touched = [];
     PLACES.forEach(function(p){
       var el = markerEls[p.id];
       if (!el) return;
       var pill = el.querySelector('.lpin');
-      if (!pill) return;
-      var r = pill.getBoundingClientRect();
-      var w = Math.ceil(r.width), h = Math.ceil(r.height);
-      if (w > 0 && h > 0) SIZES[p.id] = {w:w, h:h};
+      var more = pill ? pill.querySelector('.more') : null;
+      var t = {id: p.id, el: el, pill: pill, more: more,
+               off: el.classList.contains('is-off'),
+               wasDisp: el.style.display,
+               wasCls: pill ? pill.className : null,
+               wasMore: more ? more.textContent : null};
+      touched.push(t);
+      if (pill) pill.className = 'lpin ' + p.status;   // scale(1.12) 등 강조 상태를 뺀 원래 크기로 실측
+      if (more) more.textContent = '';                 // '외 N곳' 접미사도 빼고 기본 라벨 폭만 측정
+      if (t.wasDisp === 'none' || t.off) {
+        el.style.setProperty('display', 'block', 'important');
+        el.classList.remove('is-off');
+      }
     });
-    restore.forEach(function(r){
-      r.el.style.display = r.disp;
-      if (r.off) r.el.classList.add('is-off');
+    touched.forEach(function(t){
+      if (!t.pill) return;
+      var txt = t.pill.querySelector('.ptxt');   // 앵커(점) 기준으로 글자 블록만 따로 실측
+      if (!txt) return;
+      var r = txt.getBoundingClientRect();
+      var w = Math.ceil(r.width), h = Math.ceil(r.height);
+      if (w > 0 && h > 0) SIZES[t.id] = {w:w, h:h};
+    });
+    touched.forEach(function(t){
+      if (t.pill && t.wasCls != null) t.pill.className = t.wasCls;
+      if (t.more && t.wasMore != null) t.more.textContent = t.wasMore;
+      t.el.style.display = t.wasDisp;
+      if (t.off) t.el.classList.add('is-off');
     });
   }
 
@@ -295,10 +317,108 @@
     if (p.id === S.hot) extra += ' hot';
     return extra;
   }
+  var nearestId = null;
+  function computeNearest(){
+    var best = null, bd = Infinity;
+    for (var i = 0; i < PLACES.length; i++) {
+      var p = PLACES[i];
+      if (!pass(p)) continue;
+      var d = distOf(p);
+      if (d < bd) { bd = d; best = p.id; }
+    }
+    nearestId = best;
+  }
   function pinRank(p){
     if (isPicked(p)) return -1;                           // 선택/랜덤 강조 핀은 항상 펼친 라벨
+    if (p.id === nearestId) return -0.5;                  // 출발점에 가장 가까운 1곳(원미갈비 등)은 항상 상호 노출
     var st = STATUS_RANK[p.status] == null ? 9 : STATUS_RANK[p.status];
     return st * 10 + distOf(p) / 10000;                    // 🟢 검증 → 🔵 제로페이 → 🟡 가맹점 → 🔴 거절, 같은 등급이면 가까운 순
+  }
+
+  /* ---------- 점은 전부 그리고(생략 없음), 충돌 회피는 라벨만 + 흡수된 점은 대표 라벨에 '외 N곳'으로 묶는다 ---------- */
+  var CLUSTERS = {};       // 대표 매장 id → {ids:[라벨이 접힌 주변 매장 id…]}
+  var CLUSTER_R = 44;      // 대표 라벨 충돌 영역에서 흡수할 반경(px)
+  var suffixCtx = null;
+  function suffixText(n){ return '외 ' + n + '곳'; }
+  function suffixWidthPx(n){
+    if (!suffixCtx) {
+      try {
+        var cv = document.createElement('canvas');
+        suffixCtx = cv.getContext('2d');
+        suffixCtx.font = '500 9.5px ' + (getComputedStyle(document.body).fontFamily || 'sans-serif');
+      } catch (e) { suffixCtx = null; }
+    }
+    var text = suffixText(n);
+    var w = suffixCtx ? suffixCtx.measureText(text).width : (text.length * 5.4);
+    return Math.ceil(w) + 4;   // .nmrow gap 3px + 여유 1px
+  }
+  function ptToBoxDist(pt, b){
+    var dx = Math.max(b.x1 - pt.x, 0, pt.x - b.x2);
+    var dy = Math.max(b.y1 - pt.y, 0, pt.y - b.y2);
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+  /* 앵커(pt) 기준 라벨 박스: 점 중심 pt 에서 위로 DOT_HALF, 아래로 LABEL_TOP+글자높이.
+     모든 활성 매장은 'full'(라벨 펾침) 또는 'dot'(점만 — 절대 숨기지 않음) 중 하나다. */
+  var DOT_HALF = 5.5;   /* 8px 점 + 1.5px 흰 테두리 반지름 */
+  var LABEL_TOP = 8;    /* 점 중심에서 글자 블록 top 까지 */
+  function placeLabels(items, W, obs, extraW){
+    var placed = [], res = {}, boxById = {}, shiftX = {};
+    items.forEach(function(it){
+      var p = it.p, pt = it.pt;
+      var sz = SIZES[p.id] || {w: 84, h: 30};    /* 글자 블록(ptxt) 실측 크기 */
+      var isSel = isPicked(p);
+      var scale = isSel ? 1.12 : 1;
+      var tw = sz.w + (extraW[p.id] || 0);
+      var th = sz.h;
+      var halfW = Math.max(tw, DOT_HALF * 2) / 2;
+      var gap = isSel ? 7 : 4;   /* 흰 테두리(halo) 여유까지 포함한 충돌 여백 */
+      // 좌우 끝에 걸린 라벨은 글자 블록만 안쪽으로 밀어 넣는다 — 점(앵커)은 제자리(±0.1px) 고정
+      var left = pt.x - halfW * scale, right = pt.x + halfW * scale;
+      var sdx = 0;
+      if (left < 2) sdx = 2 - left;
+      else if (right > W - 2) sdx = (W - 2) - right;
+      if (sdx) shiftX[p.id] = sdx;
+      var pill = {
+        x1: left + sdx - gap,
+        y1: pt.y - DOT_HALF * scale - gap,
+        x2: right + sdx + gap,
+        y2: pt.y + (LABEL_TOP + th) * scale + gap
+      };
+      var ok = true;
+      if (!isSel) for (var i = 0; i < obs.length; i++) { if (rectsHit(pill, obs[i])) { ok = false; break; } }
+      if (ok) for (var j = 0; j < placed.length; j++) { if (rectsHit(pill, placed[j].box)) { ok = false; break; } }
+      if (ok) {
+        res[p.id] = 'full';
+        placed.push({box: pill, id: p.id});
+        boxById[p.id] = pill;
+      } else {
+        res[p.id] = 'dot';       // 라벨만 접힘 — 점은 언제나 제자리 그대로 그린다(절대 생략하지 않음)
+      }
+    });
+    return {res: res, boxById: boxById, shiftX: shiftX};
+  }
+  function groupDots(items, passRes){
+    var reps = [];
+    items.forEach(function(it){ if (passRes.res[it.p.id] === 'full') reps.push(it); });
+    var groups = {};
+    items.forEach(function(it){
+      if (passRes.res[it.p.id] !== 'dot') return;
+      var best = null, bestD = CLUSTER_R + 0.001;
+      for (var i = 0; i < reps.length; i++) {
+        var b = passRes.boxById[reps[i].p.id];
+        if (!b) continue;
+        var d = ptToBoxDist(it.pt, b);
+        if (d < bestD) { bestD = d; best = reps[i].p; }
+      }
+      if (best) (groups[best.id] = groups[best.id] || []).push(it.p.id);
+    });
+    return groups;
+  }
+  function sameExtra(a, b){
+    var ka = Object.keys(a), kb = Object.keys(b);
+    if (ka.length !== kb.length) return false;
+    for (var i = 0; i < ka.length; i++) if (a[ka[i]] !== b[ka[i]]) return false;
+    return true;
   }
 
   function layoutPins(){
@@ -306,18 +426,23 @@
     var W = mapR.width, H = mapR.height;
     if (!W || !H) return;
     var z = map.getZoom();
-    var obs = mapObstacles(mapR);
-    // 출발점 배지가 화면 오른쪽 끝에 걸리면 왼쪽으로 뒤집는다
-    if (campusEl) {
+    // 출발점 배지: 캠퍼스 라벨은 점 오른쪽 고정. 오른쪽 끝에 실제로 걸릴 때만 왼쪽으로 뒤집는다(장애물 계산 전에)
+    if (campusEl && CAMPUS) {
       var cpt = map.project([CAMPUS.lon, CAMPUS.lat]);
       var cc = campusEl.querySelector('.campus');
-      if (cc) cc.classList.toggle('flip', cpt.x > W - 150);
+      var cl = campusEl.querySelector('.cl');
+      if (cc) {
+        var clW = (cl && cl.offsetParent !== null) ? cl.getBoundingClientRect().width : 0;
+        cc.classList.toggle('flip', !!clW && (cpt.x + 12 + clW > W - 4));
+      }
     }
     if (gpsEl && S.gps) {
       var gpt = map.project([S.gps.lon, S.gps.lat]);
       gpsEl.classList.toggle('flip', gpt.x > W - 120);
     }
+    var obs = mapObstacles(mapR);
 
+    computeNearest();
     var items = [];
     PLACES.forEach(function(p){
       if (!pass(p)) return;
@@ -327,72 +452,72 @@
     });
     items.sort(function(a, b){ return pinRank(a.p) - pinRank(b.p); });
 
-    var placed = [];
-    var res = {};
-    var shift = {};
-    items.forEach(function(it){
-      var p = it.p, pt = it.pt;
-      if (pt.x < -2 || pt.x > W + 2 || pt.y < -2 || pt.y > H + 2) { res[p.id] = 'off'; return; }
-      var sz = SIZES[p.id] || {w: 84, h: 36};
-      var isSel = isPicked(p);
-      var bw = isSel ? Math.ceil(sz.w * 1.12) : sz.w;
-      var bh = isSel ? Math.ceil(sz.h * 1.12) : sz.h;
-      var gap = isSel ? 7 : 4;   // 흰 테두리(halo) 여유까지 포함한 충돌 여백
-      var pill = {x1: pt.x - bw/2 - gap, y1: pt.y - bh/2 - gap, x2: pt.x + bw/2 + gap, y2: pt.y + bh/2 + gap};
-      // 화면 밖으로 나가는 라벨은 안쪽으로 밀어 넣음(밀어도 기준점은 라벨 안에 남는다)
-      var dx = 0, dy = 0;
-      if (pill.x1 < 2) dx = 2 - pill.x1;
-      else if (pill.x2 > W - 2) dx = (W - 2) - pill.x2;
-      if (pill.y1 < 2) dy = 2 - pill.y1;
-      else if (pill.y2 > H - 2) dy = (H - 2) - pill.y2;
-      if (dx || dy) { pill = {x1: pill.x1 + dx, y1: pill.y1 + dy, x2: pill.x2 + dx, y2: pill.y2 + dy}; }
-      var ok = true;
-      if (!isSel) for (var i = 0; i < obs.length; i++) { if (rectsHit(pill, obs[i])) { ok = false; break; } }
-      if (ok) for (var j = 0; j < placed.length; j++) { if (rectsHit(pill, placed[j].box)) { ok = false; break; } }
-      var behindUi = false;
-      if (!ok && !isSel) {
-        for (var k = 0; k < obs.length; k++) {
-          if (pt.x > obs[k].x1 && pt.x < obs[k].x2 && pt.y > obs[k].y1 && pt.y < obs[k].y2) { behindUi = true; break; }
-        }
+    // 1차: 라벨 배치 → 라벨이 접힌 점을 대표 라벨에 묶고('외 N곳') → 늘어난 폭으로 재배치(수렴까지 최대 8회, 진동 시 최대폭 고정)
+    var extraW = {};
+    var passRes = placeLabels(items, W, obs, extraW);
+    var groups = groupDots(items, passRes);
+    var seenW = {}, converged = false;
+    for (var iter = 0; iter < 8; iter++) {
+      var nextW = {};
+      Object.keys(groups).forEach(function(id){ var n = groups[id].length; if (n > 0) nextW[id] = suffixWidthPx(n); });
+      if (sameExtra(nextW, extraW)) { converged = true; break; }
+      var wsig = JSON.stringify(nextW);
+      if (seenW[wsig]) {                       // 두 상태를 오가면 더 큰 폭으로 고정해 한 번만 더 배치
+        var merged = {};
+        Object.keys(nextW).forEach(function(id){ merged[id] = nextW[id]; });
+        Object.keys(extraW).forEach(function(id){ merged[id] = Math.max(merged[id] || 0, extraW[id]); });
+        extraW = merged;
+        passRes = placeLabels(items, W, obs, extraW);
+        groups = groupDots(items, passRes);
+        break;                                  // 이후 안전 배치에서 표시 묶음 기준 폭을 max 로 반영
       }
-      if (ok) {
-        res[p.id] = 'full';
-        if (dx || dy) shift[p.id] = {dx: dx, dy: dy};
-        placed.push({box: pill, kind: 'full', id: p.id});
-      } else if (behindUi) {
-        res[p.id] = 'off';
-      } else {
-        var dbox = {x1: pt.x - DOT_BOX/2, y1: pt.y - DOT_BOX/2, x2: pt.x + DOT_BOX/2, y2: pt.y + DOT_BOX/2};
-        var dclash = false;
-        for (var d = 0; d < placed.length; d++) { if (rectsHit(dbox, placed[d].box)) { dclash = true; break; } }
-        if (dclash) res[p.id] = 'off';
-        else { res[p.id] = 'dot'; placed.push({box: dbox, kind: 'dot', id: p.id}); }
-      }
-    });
+      seenW[wsig] = true;
+      extraW = nextW;
+      passRes = placeLabels(items, W, obs, extraW);
+      groups = groupDots(items, passRes);
+    }
+    // 수렴하지 못했으면 표시될 묶음 기준 폭을 max 로 반영해 한 번 더 배치하고, 그 배치의 묶음을 그대로 표시
+    if (!converged) {
+      var lastW = {};
+      Object.keys(groups).forEach(function(id){ var n = groups[id].length; if (n > 0) lastW[id] = suffixWidthPx(n); });
+      Object.keys(lastW).forEach(function(id){ extraW[id] = Math.max(extraW[id] || 0, lastW[id]); });
+      passRes = placeLabels(items, W, obs, extraW);
+      groups = groupDots(items, passRes);
+    }
+    CLUSTERS = {};
+    Object.keys(groups).forEach(function(id){ CLUSTERS[id] = {ids: groups[id].slice()}; });
 
+    var res = passRes.res, shiftX = passRes.shiftX;
     items.forEach(function(it){
       var p = it.p, el = it.el, mode = res[p.id];
       var full = mode === 'full';
       el.classList.toggle('is-full', full);
       el.classList.toggle('is-dot', mode === 'dot');
-      el.classList.toggle('is-off', !mode || mode === 'off');
+      el.classList.toggle('is-off', false);
       var pill = el.querySelector('.lpin'), dot = el.querySelector('.ldot');
       if (pill) {
         pill.className = 'lpin ' + p.status + pinCls(p);
-        var sh = shift[p.id];
-        pill.style.setProperty('--dx', sh ? sh.dx + 'px' : '0px');
-        pill.style.setProperty('--dy', sh ? sh.dy + 'px' : '0px');
+        var ptxt = pill.querySelector('.ptxt');
+        if (ptxt) ptxt.style.setProperty('--lx', (shiftX[p.id] || 0) + 'px');
+        var more = pill.querySelector('.more');
+        if (more) {
+          var grp = CLUSTERS[p.id];
+          var n = full && grp ? grp.ids.length : 0;
+          more.textContent = n > 0 ? suffixText(n) : '';
+        }
       }
       if (dot) dot.className = 'ldot ' + p.status + (isPicked(p) ? ' sel' : '');
-      if (mode === 'full' || mode === 'dot') {
-        var base = full ? 2000 : 0;
-        if (isPicked(p)) base += 5000;
-        el.style.zIndex = base + Math.round(it.pt.y);
-      }
+      var base = full ? 2000 : 0;
+      if (isPicked(p)) base += 5000;
+      el.style.zIndex = base + Math.round(it.pt.y);
     });
 
+    window.__layoutCount = (window.__layoutCount || 0) + 1;
+    window.__layoutZoom = z;
+    window.__layoutCenter = map.getCenter().toArray();
+
     var inViewIds = visiblePlaces().map(function(p){ return p.id; });
-    var stats = {zoom: z, full: [], dot: [], viewFull: [], viewDot: [], hot: null, sel: null};
+    var stats = {zoom: z, full: [], dot: [], viewFull: [], viewDot: [], hot: null, sel: null, clusters: {}};
     items.forEach(function(it){
       var m = res[it.p.id];
       if (m === 'full') stats.full.push(it.p.short);
@@ -403,6 +528,11 @@
       }
       if (it.p.id === S.hot) stats.hot = {name: it.p.short, mode: m || 'off'};
       if (it.p.id === S.sel) stats.sel = {name: it.p.short, mode: m || 'off'};
+    });
+    Object.keys(CLUSTERS).forEach(function(id){
+      var rp = BYID.get(Number(id));
+      stats.clusters[id] = {name: rp ? rp.short : String(id), ids: CLUSTERS[id].ids.slice(),
+        names: CLUSTERS[id].ids.map(function(i){ var q = BYID.get(i); return q ? q.name : String(i); })};
     });
     window.__mealLayout = stats;
   }
@@ -456,9 +586,17 @@
     var rects = exclusionRects();
     return PLACES.filter(function(p){ return pass(p) && inView(p, rects); }).sort(sortCmp);
   }
-  /* 목록 = 현재 반경(300m/500m)·상태 칩·카테고리·검색어에 맞는 매장 전체 (화면 밖 매장도 탭하면 지도가 그곳으로 이동) */
+  /* 목록 = 현재 반경(300m/500m)·상태 칩·카테고리·검색어에 맞는 매장 전체 (화면 밖 매장도 탭하면 지도가 그곳으로 이동)
+     · '외 N곳' 클러스터를 탭한 동안에는 그 묶음(대표 + 흡수된 매장)만 모아 보여준다 */
   function listedPlaces(){
-    return PLACES.filter(pass).sort(sortCmp);
+    var list = PLACES.filter(pass);
+    if (S.cluster) {
+      var ids = S.cluster.ids;
+      var sub = list.filter(function(p){ return ids.indexOf(p.id) >= 0; });
+      if (sub.length) list = sub;
+      else S.cluster = null;      // 필터 변경으로 묶음이 전부 빠지면 클러스터 해제
+    }
+    return list.sort(sortCmp);
   }
 
   function applyFilters(){
@@ -509,6 +647,7 @@
     '</div>';
   }
   function capText(n){
+    if (S.cluster) return n + '곳 모아보기';
     var parts = [];
     if (S.f.cat) parts.push(CAT_SHORT[S.f.cat] || S.f.cat);
     if (S.f.qRaw) parts.push("'" + S.f.qRaw + "' 검색");
@@ -516,16 +655,28 @@
     parts.push(n + '곳');
     return parts.join(' · ');
   }
+  function syncClusterUI(){
+    var on = !!S.cluster;
+    appEl.classList.toggle('cluster-on', on);
+    var chip = $('#clusterChip');
+    if (!chip) return;
+    chip.hidden = !on;
+    if (on) $('#clusterChipTxt').textContent = S.cluster.short + ' 일대 ' + S.cluster.ids.length + '곳';
+  }
   function syncPeekSize(){
-    var listEl = $('#peekList');
-    var first = listEl.querySelector('.row') || listEl.querySelector('.empty');
+    var first = peekListEl.querySelector('.row') || peekListEl.querySelector('.empty');
     var rh = first ? Math.ceil(first.getBoundingClientRect().height) : 0;
-    if (rh) listEl.style.setProperty('--row-h', rh + 'px');
+    if (rh) { S.rowH = rh; peekListEl.style.setProperty('--row-h', rh + 'px'); }
+    if (!peekDrag.active) {
+      var target = Math.round(S.peek ? expandedPeekH() : collapsedPeekH()) + 'px';
+      if (peekEl.style.height !== target) peekEl.style.height = target;
+    }
     syncChrome();
   }
   function renderPeek(){
     var list = listedPlaces();
     for (var n = 0; n < 2; n++) {
+      syncClusterUI();
       $('#capText').textContent = capText(list.length);
       $('#peekList').innerHTML = list.length
         ? list.map(rowHtml).join('')
@@ -536,20 +687,88 @@
       if (same) break;
       list = again;
     }
+    syncClusterUI();
   }
-  function setPeek(open){
-    S.peek = open;
-    $('#peek').classList.toggle('open', open);
-    appEl.classList.toggle('peek-open', open);
-    $('#peekToggle').setAttribute('aria-expanded', open ? 'true' : 'false');
-    $('#peekToggleTxt').textContent = open ? '접기' : '목록';
+  /* ---------- peek drawer: iOS식 손끝 드래그 (접힘 ≈102px ↔ 40vh, 위로 고무밴드 후 40vh 스냅) ---------- */
+  var peekEl = $('#peek'), peekCapEl = $('#peekCap'), peekListEl = $('#peekList');
+  S.rowH = 66;
+  var peekDrag = {active: false, id: null, startY: 0, startH: 0};
+  var peekSnapTimer = null;
+
+  function peekCapH(){ return Math.round(peekCapEl.getBoundingClientRect().height) || 36; }
+  function collapsedPeekH(){ return peekCapH() + (S.rowH || 66); }
+  function expandedPeekH(){ return Math.round(window.innerHeight * 0.40); }
+  function maxPeekH(){ return Math.round(window.innerHeight * 0.54); }
+
+  function setPeekHeight(px, animate){
+    clearTimeout(peekSnapTimer);
+    peekEl.classList.remove('dragging');
+    if (animate) {
+      peekEl.classList.add('snapping');
+      peekSnapTimer = setTimeout(function(){
+        peekEl.classList.remove('snapping');
+        syncChrome();
+      }, 430);
+    } else {
+      peekEl.classList.remove('snapping');
+    }
+    peekEl.style.height = Math.round(px) + 'px';
     syncChrome();
-    scheduleLayout();
   }
-  $('#peekCap').addEventListener('click', function(e){
-    if (e.target.closest('.tbtn')) return;   // 정렬·반경 탭은 자체 핸들러가 처리
-    setPeek(!S.peek);
+  function applyPeekState(expanded, animate){
+    S.peek = !!expanded;
+    peekEl.classList.toggle('expanded', !!expanded);
+    appEl.classList.toggle('peek-open', !!expanded);
+    setPeekHeight(expanded ? expandedPeekH() : collapsedPeekH(), animate);
+  }
+  function setPeek(open){ applyPeekState(open, true); }
+
+  function peekDragStart(e){
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.target.closest && e.target.closest('button, a, input')) return;
+    if (appEl.classList.contains('sheet-open')) return;
+    peekDrag.active = true;
+    peekDrag.id = e.pointerId;
+    peekDrag.startY = e.clientY;
+    peekDrag.startH = peekEl.getBoundingClientRect().height;
+    peekEl.classList.remove('snapping');
+    peekEl.classList.add('dragging');
+    try { peekCapEl.setPointerCapture(e.pointerId); } catch (err) {}
+    if (e.cancelable) e.preventDefault();
+  }
+  function peekDragMove(e){
+    if (!peekDrag.active || e.pointerId !== peekDrag.id) return;
+    var H0 = collapsedPeekH(), H40 = expandedPeekH(), Hmax = maxPeekH();
+    var raw = peekDrag.startH + (peekDrag.startY - e.clientY);
+    var H;
+    if (raw > H40) H = Math.min(Hmax, H40 + Math.pow(raw - H40, 0.72) * 1.4);      // 40vh 위: 고무밴드 저항(≈54vh 상한)
+    else if (raw < H0) H = Math.max(H0 - 24, H0 - Math.pow(H0 - raw, 0.72));       // 접힘 아래: 살짝만 딸려 내려옴
+    else H = raw;
+    peekEl.style.height = Math.round(H) + 'px';
+    appEl.classList.toggle('peek-open', H >= (H0 + H40) / 2);
+    syncChrome();
+    if (e.cancelable) e.preventDefault();
+  }
+  function peekDragEnd(e){
+    if (!peekDrag.active) return;
+    if (e && e.pointerId != null && e.pointerId !== peekDrag.id) return;
+    var pid = peekDrag.id;
+    peekDrag.active = false;
+    try { peekCapEl.releasePointerCapture(pid); } catch (err) {}
+    var H0 = collapsedPeekH(), H40 = expandedPeekH();
+    var cur = peekEl.getBoundingClientRect().height;
+    applyPeekState(cur >= (H0 + H40) / 2, true);   // 중간점 넘으면 40vh, 아니면 접힘으로 스프링 복귀
+    if (e && e.cancelable) e.preventDefault();
+  }
+  peekCapEl.addEventListener('pointerdown', peekDragStart);
+  peekCapEl.addEventListener('pointermove', peekDragMove);
+  peekCapEl.addEventListener('pointerup', peekDragEnd);
+  peekCapEl.addEventListener('pointercancel', peekDragEnd);
+  window.addEventListener('resize', function(){
+    if (peekDrag.active) return;
+    applyPeekState(S.peek, false);
   });
+
   $('#peekList').addEventListener('click', function(e){
     var go = e.target.closest('.rgo');
     var row = e.target.closest('.row');
@@ -690,6 +909,7 @@
     var p = BYID.get(id);
     if (!p) return;
     if (S.hot !== id) S.hot = null;      // 다른 핀을 직접 열면 랜덤 강조는 해제
+    if (S.cluster) { S.cluster = null; syncClusterUI(); }
     S.sel = id;
     hideToast();
     setPeek(false);
@@ -714,6 +934,35 @@
       scheduleLayout();
     });
   }
+
+  /* ---------- '외 N곳' 클러스터: 대표 핀 탭 → 40% 드로어에 그 묶음만 모아 보여주고, 칩 × 로 전체 목록 복귀 ---------- */
+  function pinTap(id){
+    var cl = CLUSTERS[id];
+    if (cl && cl.ids && cl.ids.length) { openCluster(id); return; }
+    openSheet(id);
+  }
+  function openCluster(repId){
+    var cl = CLUSTERS[repId];
+    var rep = BYID.get(repId);
+    if (!cl || !rep) { openSheet(repId); return; }
+    var ids = [repId].concat(cl.ids);
+    S.cluster = {repId: repId, name: rep.name, short: rep.short, ids: ids};
+    if (S.hot != null) S.hot = null;
+    S.sel = null;
+    hideToast();
+    clearRoute();
+    refreshPins();
+    renderPeek();
+    applyPeekState(true, true);      // 40% 드로어로 부드럽게 열고 그 묶음만 (대표 + 외 N곳)
+  }
+  function clearCluster(){
+    if (!S.cluster) return;
+    S.cluster = null;
+    renderPeek();
+    if (S.peek) applyPeekState(false, true);
+    scheduleLayout();
+  }
+  $('#clusterChip').addEventListener('click', function(e){ e.stopPropagation(); clearCluster(); });
   function closeSheet(){
     var had = (S.sel != null || S.hot != null);
     $('#sheet').classList.remove('open');
@@ -879,15 +1128,13 @@
     if (!cand.length) return null;
     return cand[Math.floor(Math.random() * cand.length)];
   }
-  function fitMapBandToPlace(p, duration){
-    var o = originLatLng();
-    var H = mapEl.clientHeight;
-    var sw = [Math.min(o[1], p.lon), Math.min(o[0], p.lat)];
-    var ne = [Math.max(o[1], p.lon), Math.max(o[0], p.lat)];
-    map.fitBounds([sw, ne], {
-      padding: {top: hdrBottomPx() + 24, bottom: (H - peekTopPx()) + 64, left: 72, right: 100},
-      maxZoom: 17,
-      duration: duration == null ? 0.8 : duration,
+  /* 🎲 당첨 매장을 헤더·목록 사이 보이는 지도 정중앙으로 (점선 경로 없음) */
+  function centerOnRandom(p){
+    map.flyTo({
+      center: [p.lon, p.lat],
+      zoom: Math.max(map.getZoom(), 17),
+      padding: {top: hdrBottomPx(), bottom: collapsedPeekH() + 6, left: 0, right: 0},
+      duration: 650,
       essential: true
     });
   }
@@ -901,10 +1148,10 @@
     S.sel = null;
     S.hot = p.id;
     setPeek(false);
-    drawRoute(p);
+    clearRoute();                     // 랜덤 뽑기는 점선 경로를 그리지 않는다
     refreshPins();
     scheduleLayout();
-    fitMapBandToPlace(p, 0.8);
+    centerOnRandom(p);
     toast(p.short + ' · 탭해서 상세 보기', function(){ if (S.hot === p.id) openSheet(p.id); });
   }
   $('#fabRandom').addEventListener('click', function(e){
@@ -1011,7 +1258,9 @@
     state: S,
     places: function(){ return PLACES; },
     map: function(){ return map; },
-    byId: function(id){ return BYID.get(id); }
+    byId: function(id){ return BYID.get(id); },
+    clusters: function(){ return CLUSTERS; },
+    visibleBandIds: function(){ return visiblePlaces().map(function(p){ return p.id; }); }
   };
 
   start();
