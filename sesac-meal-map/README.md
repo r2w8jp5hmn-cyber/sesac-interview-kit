@@ -10,7 +10,9 @@ Neon Postgres에 쌓이고, 모두의 화면에 15초 이내(또는 화면을 �
 
 ## 구조
 
-- `public/index.html` — 프론트엔드 한 파일 (HTML/CSS/JS). `localStorage`에 닉네임(`sesac_meal_nick`)·기기 고유키(`sesac_meal_uid`)·찜(`sesac_meal_favs`)·가봤어요(`sesac_meal_visited`) 보관.
+> **v2 실데이터 프리뷰 (`feat/map-v2-preview` 브랜치)** — 이 브랜치의 `public/index.html`은 지도 v2 UI(2줄 106px 헤더, Apple 팔레트 벡터 지도, halo 라벨 핀, 우하단 원형 버튼 스택 `🎲`·나침반·내 위치, 간결 시트)를 실 `/api/load`에 연결한 판이다. `public/assets/`(MapLibre GL JS 4.7.1, `ofm_style_roads.json`, `app.js`)를 함께 배포한다. 기본 반경 500m(300m 토글), 대표 메뉴·영업시간은 DB에 없어 `미등록`으로 표시, 판정 버튼 중 `됨`/`안 됨`만 `POST /api/verify`(g/r)로 저장(+되돌리기)한다. `main`은 이 브랜치를 합치기 전까지 이전 단일 파일 앱 그대로다.
+
+- `public/index.html` — 프론트엔드 한 파일 (HTML/CSS/JS). `localStorage`에 닉네임(`sesac_meal_nick`)·기기 고유키(`sesac_meal_uid`)·찜(`sesac_meal_favs`)·가봤어요(`sesac_meal_visited`) 보관. (v2 프리뷰 브랜치에서는 `public/assets/app.js`로 분리)
 - `public/images/categories/*.jpg` — 랜덤 뽑기 결과 카드용 카테고리 대표 음식 이미지 7장(720×405, 한식/중식/일식/양식/분식·간편식/치킨·피자 + 기본 fallback). 실제 매장 음식 사진이 아니며 화면에 `대표 이미지` 배지와 안내 문구를 함께 표시한다.
 - `api/*.js` — Vercel Node 서버리스 함수 (총 11개, Hobby 플랜 한도 12개 이내)
   - `GET  /api/load[?v=<버전>]` — 전체 스냅샷. 버전이 그대로면 `{v, same:true}`만 (폴링 트래픽 절약)

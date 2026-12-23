@@ -456,6 +456,10 @@
     var rects = exclusionRects();
     return PLACES.filter(function(p){ return pass(p) && inView(p, rects); }).sort(sortCmp);
   }
+  /* 목록 = 현재 반경(300m/500m)·상태 칩·카테고리·검색어에 맞는 매장 전체 (화면 밖 매장도 탭하면 지도가 그곳으로 이동) */
+  function listedPlaces(){
+    return PLACES.filter(pass).sort(sortCmp);
+  }
 
   function applyFilters(){
     if (S.hot != null) {
@@ -520,14 +524,14 @@
     syncChrome();
   }
   function renderPeek(){
-    var list = visiblePlaces();
+    var list = listedPlaces();
     for (var n = 0; n < 2; n++) {
       $('#capText').textContent = capText(list.length);
       $('#peekList').innerHTML = list.length
         ? list.map(rowHtml).join('')
-        : '<div class="empty">이 화면에 조건 맞는 곳이 없어요.<br>지도를 옮기거나 상태 칩·반경을 넓혀보세요.</div>';
+        : '<div class="empty">조건에 맞는 곳이 없어요.<br>상태 칩이나 반경(300m·500m)을 넓혀보세요.</div>';
       syncPeekSize();
-      var again = visiblePlaces();
+      var again = listedPlaces();
       var same = again.length === list.length && again.every(function(p, i){ return p.id === list[i].id; });
       if (same) break;
       list = again;
