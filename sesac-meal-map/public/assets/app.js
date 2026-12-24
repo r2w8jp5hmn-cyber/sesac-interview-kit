@@ -185,7 +185,8 @@
   /* ---------- 네이티브 GeoJSON 레이어(v4): 점(circle) + 라벨(symbol) ----------
      · 모든 활성 매장 점은 항상 렌더(충돌로 사라지지 않음) — circle 레이어는 절대 숨지 않는다
      · 라벨은 같은 GeoJSON 포인트에 바인딩된 symbol 레이어 → 점과 라벨이 구조적으로 분리될 수 없다
-     · GPU 네이티브 충돌 회피(text-allow-overlap:false + text-optional:true) — 팬/줌 중 JS 재배치 없음, 60fps
+     · v5: 충돌로 라벨을 숨기지 않는다(text-allow-overlap:true + text-ignore-placement:true + text-padding:0) —
+       모든 활성 점이 제 이름을 100% 표시, 겹침은 흰 halo 2px로 읽기 좋게 유지(팬/줌 중 JS 재배치 없음, 60fps)
      · '외 N곳' 클러스터·HTML 마커·실측 충돌회피는 v4에서 전부 제거 */
   var STORE_SRC = 'stores-src', CAMPUS_SRC = 'campus-src';
   var SUB_INK = 'rgba(93,100,112,0.86)';
@@ -280,21 +281,21 @@
             ['get', 'catShort'], {'font-scale': 0.86, 'text-font': ['literal', ['Noto Sans Regular']], 'text-color': SUB_INK}],
           'text-font': ['Noto Sans Regular'],
           'text-size': ['case', isFlag('hot'), 13, isFlag('sel'), 12.6, 11.5],
-          'text-line-height': 1.2,
+          'text-line-height': 1.12,
           'text-letter-spacing': -0.02,
           'text-max-width': 24,
           'text-anchor': 'top',
           'text-offset': [0, 0.55],
-          'text-allow-overlap': false,
-          'text-optional': true,
-          'text-padding': 1,
+          'text-allow-overlap': true,
+          'text-ignore-placement': true,
+          'text-padding': 0,
           'text-rotation-alignment': 'viewport',
           'text-pitch-alignment': 'viewport'
         },
         paint: {
           'text-color': inkColorExpr(),
           'text-halo-color': '#FFFFFF',
-          'text-halo-width': ['case', isFlag('hot'), 2.4, isFlag('sel'), 2.1, 1.8],
+          'text-halo-width': ['case', isFlag('hot'), 2.6, isFlag('sel'), 2.3, 2],
           'text-halo-blur': 0
         }});
     }
@@ -307,9 +308,9 @@
           'text-letter-spacing': -0.01,
           'text-anchor': 'left',
           'text-offset': [0.65, 0],
-          'text-allow-overlap': false,
-          'text-optional': false,
-          'text-padding': 2,
+          'text-allow-overlap': true,
+          'text-ignore-placement': true,
+          'text-padding': 0,
           'text-rotation-alignment': 'viewport',
           'text-pitch-alignment': 'viewport'
         },
