@@ -2,7 +2,9 @@
 /**
  * 새싹 금천 식권 맛집 지도 — 공유 DB 레이어 (Neon Postgres).
  *
- * - 모든 상태는 Postgres 테이블(merchants / logs / reviews / reactions / meta)에 저장된다.
+ * - 모든 상태는 Postgres 테이블(merchants / logs / reviews / reactions / ratings / meta)에 저장된다.
+ * - ratings(1~5 별점)는 v2 프리뷰에서 추가한 가산 전용 테이블 — 기존 테이블은 건드리지 않는다.
+ *   dyn 의 rt([평균, 인원])·rc(후기 수)도 새로 붙인 선택 키라 기존 앱(main)은 그대로 무시한다.
  * - 쓰기는 트랜잭션 안에서 처리하고, 같은 트랜잭션에서 meta.version 을 1 올린 뒤 최신 스냅샷을 돌려준다.
  *   → 40명이 동시에 수정해도 행 단위 잠금으로 차례대로 반영되고, 유실이 생기지 않는다.
  * - GET /api/load?v=<version> 은 버전이 그대로면 {v, same:true} 만 돌려준다 (15초 폴링 트래픽 절약).
@@ -70,6 +72,15 @@ CREATE TABLE IF NOT EXISTS reactions(
   user_key TEXT NOT NULL,
   nickname TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL,
+  PRIMARY KEY (merchant_id, user_key)
+);
+CREATE TABLE IF NOT EXISTS ratings(
+  merchant_id INTEGER NOT NULL,
+  user_key TEXT NOT NULL,
+  nickname TEXT NOT NULL,
+  score SMALLINT NOT NULL CHECK (score BETWEEN 1 AND 5),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
   PRIMARY KEY (merchant_id, user_key)
 );
 CREATE TABLE IF NOT EXISTS events(
@@ -216,9 +227,22 @@ async function buildLoad(client) {
   }
 
   const reviews = {};
-  for (const r of (await client.query('SELECT merchant_id, nickname, text, created_at FROM reviews ORDER BY id DESC')).rows) {
+  for (const r of (await client.query('SELECT id, merchant_id, nickname, text, created_at FROM reviews ORDER BY id DESC')).rows) {
     const arr = (reviews[r.merchant_id] = reviews[r.merchant_id] || []);
-    if (arr.length < MAX_REVIEWS_IN_LOAD) arr.push([r.nickname, r.text, r.created_at]);
+    /* 4번째 값은 리뷰 id — v2에서 '내 후기' 표시용. 기존 앱(main)은 앞의 세 값만 읽는다 */
+    if (arr.length < MAX_REVIEWS_IN_LOAD) arr.push([r.nickname, r.text, r.created_at, Number(r.id)]);
+  }
+
+  // 후기 총 개수 (dyn.rc) — rv 는 최대 20개만 싣지만 정렬용 개수는 전체를 정확히 센다
+  const reviewCounts = {};
+  for (const r of (await client.query('SELECT merchant_id, COUNT(*)::int AS c FROM reviews GROUP BY merchant_id')).rows) {
+    reviewCounts[r.merchant_id] = r.c;
+  }
+
+  // 별점 집계 (dyn.rt = [평균, 인원]) — ratings 테이블은 가산 전용(없으면 0명)
+  const ratings = {};
+  for (const r of (await client.query('SELECT merchant_id, AVG(score)::float AS a, COUNT(*)::int AS c FROM ratings GROUP BY merchant_id')).rows) {
+    ratings[r.merchant_id] = [Math.round(r.a * 100) / 100, r.c];
   }
 
   const logs = {};
@@ -236,6 +260,8 @@ async function buildLoad(client) {
     const d = {};
     if (thumbs[mid]) d.k = thumbs[mid];
     if (reviews[mid]) d.rv = reviews[mid];
+    if (reviewCounts[mid]) d.rc = reviewCounts[mid];
+    if (ratings[mid]) d.rt = ratings[mid];
     if (logs[mid]) d.lg = logs[mid];
     if (r.memo) d.memo = r.memo;
     if (r.custom_map_url) d.mu = r.custom_map_url;
@@ -334,6 +360,13 @@ function userKey(req, nickname) {
   const u = String((req.headers && req.headers['x-user']) || '').trim();
   if (u && /^[A-Za-z0-9_-]{8,64}$/.test(u)) return 'u:' + u;
   return 'n:' + String(nickname || '').trim().toLowerCase();
+}
+
+/** 익명 클라이언트 키: X-User 헤더 → 본문 client_id → 닉네임(없으면 '익명') */
+function clientKey(req, body, fallbackNick) {
+  const cid = String((body && body.client_id) || '').trim();
+  if (/^[A-Za-z0-9_-]{8,64}$/.test(cid)) return 'u:' + cid;
+  return userKey(req, fallbackNick || '익명');
 }
 
 /** 요청 본문 (Vercel Node 함수는 JSON 본문을 파싱해 주지만 문자열로 올 때도 대비) */
@@ -792,7 +825,7 @@ module.exports = {
   MAX_NICK, MAX_NOTE, MAX_REVIEW, MAX_NAME, MAX_ADDR, MAX_MEMO,
   EVENT_NAMES, MAX_EVENTS_BATCH, EVENT_LABELS,
   ensureReady, readLoad, withWrite, attachLoad, buildLoad, bumpVersion, merchantExists, readThumbs, getMerchantForEdit,
-  cleanText, userKey, payload, parseMid, normalizeMapUrl, geocodeInfo, nowIso,
+  cleanText, userKey, clientKey, payload, parseMid, normalizeMapUrl, geocodeInfo, nowIso,
   cleanEvent, cleanMeta, insertEvents, readStats, kstNowString,
   send, err, serverError,
 };
