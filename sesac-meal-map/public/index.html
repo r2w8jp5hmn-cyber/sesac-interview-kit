@@ -186,48 +186,55 @@ a{color:inherit;}
 .sheet.open{transform:translateY(0);}
 .grab{width:36px;height:4px;border-radius:999px;background:var(--fill-2);margin:8px auto 2px;}
 
-/* hero — 전폭 대표 이미지 배너(~150px) + 하단 스크림 + 대표 이미지 필 + 우상단 닫기 */
+/* hero — 전폭 대표 이미지 배너(~150px) + 하단 스크림 + 카테고리·별점(좌하단) + 대표 이미지 필(우하단) + 우상단 닫기 */
 .sh-hero{position:relative;margin:0 -18px;height:150px;overflow:hidden;background:var(--fill);}
 .sh-hero img{display:block;width:100%;height:100%;object-fit:cover;}
-.sh-hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:42%;background:linear-gradient(to bottom, rgba(15,20,26,0), rgba(15,20,26,.52));pointer-events:none;}
-.sh-thumbtag{position:absolute;left:12px;bottom:10px;z-index:2;background:rgb(15 20 26 / .72);color:#FFFFFF;font-size:10.5px;font-weight:700;line-height:1.45;letter-spacing:-0.01em;padding:3px 8px;border-radius:999px;pointer-events:none;}
+.sh-hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:52%;background:linear-gradient(to bottom, rgba(15,20,26,0), rgba(15,20,26,.60));pointer-events:none;}
+.sh-heroinfo{position:absolute;left:12px;right:12px;bottom:10px;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none;}
+.sh-htags{display:flex;align-items:center;gap:6px;min-width:0;}
+.sh-herocat,.sh-herostar{display:inline-flex;align-items:center;max-width:100%;background:rgba(15,20,26,.58);color:#FFFFFF;font-size:11.5px;font-weight:700;line-height:1.45;letter-spacing:-0.01em;padding:3px 9px;border-radius:999px;white-space:nowrap;}
+.sh-herocat{overflow:hidden;text-overflow:ellipsis;}
+.sh-herostar{flex:none;color:#FCD34D;}
+.sh-thumbtag{flex:none;background:rgba(15,20,26,.42);color:rgba(255,255,255,.88);font-size:10px;font-weight:600;line-height:1.45;letter-spacing:-0.01em;padding:2px 7px;border-radius:999px;pointer-events:none;}
 .sh-close{appearance:none;-webkit-appearance:none;position:absolute;top:10px;right:10px;z-index:3;width:36px;height:36px;border:1px solid rgba(0,0,0,.08);border-radius:999px;background:#FFFFFF;color:#1A1A1A;display:grid;place-items:center;font-size:14px;line-height:1;box-shadow:0 1px 4px rgba(0,0,0,.16);padding:0;}
 .sh-close:active{transform:scale(.95);}
 .sh-back{display:none;appearance:none;-webkit-appearance:none;position:absolute;top:10px;left:10px;z-index:3;height:36px;padding:0 12px 0 10px;border:1px solid rgba(0,0,0,.08);border-radius:999px;background:#FFFFFF;color:#1A1A1A;font-size:13px;font-weight:700;letter-spacing:-0.01em;line-height:1;box-shadow:0 1px 4px rgba(0,0,0,.16);align-items:center;white-space:nowrap;}
 .sh-back:active{opacity:.7;}
 
 .sh-head{padding-top:12px;}
-.sh-badges{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;min-width:0;}
-.stp{display:inline-flex;align-items:center;padding:5px 10px;border-radius:999px;font-size:12.5px;font-weight:700;line-height:1.5;white-space:nowrap;}
-.stp.g{background:rgb(var(--c-g-bg));color:rgb(var(--c-g-ink));}
-.stp.b{background:rgb(var(--c-b-bg));color:rgb(var(--c-b-ink));}
-.stp.y{background:rgb(var(--c-y-bg));color:rgb(var(--c-y-ink));}
-.stp.r{background:rgb(var(--c-r-bg));color:rgb(var(--c-r-ink));}
-.sh-starmeta{flex:none;font-size:13px;font-weight:700;line-height:1.5;letter-spacing:-0.01em;color:#D97706;white-space:nowrap;}
-.sh-name{margin:8px 0 1px;font-size:25px;font-weight:800;letter-spacing:-0.025em;line-height:1.25;text-wrap:balance;}
-.sh-meta{margin:6px 0 0;font-size:14px;color:var(--label-2);line-height:1.5;display:flex;align-items:center;flex-wrap:nowrap;gap:0 5px;}
+.sh-name{margin:0 0 2px;font-size:25px;font-weight:800;letter-spacing:-0.025em;line-height:1.25;text-wrap:balance;}
+/* 매장명 아래 한 줄 — 상태(짧게) · 거리(도보) · 영업시간(컴팩트) · 길찾기. flex-wrap 은 넘침 안전망 */
+.sh-meta{margin:4px 0 0;font-size:12.5px;color:var(--label-2);line-height:1.5;letter-spacing:-0.02em;display:flex;align-items:center;flex-wrap:wrap;gap:0 5px;row-gap:1px;}
+.sh-meta .mstat{flex:none;font-weight:700;white-space:nowrap;}
+.sh-meta .mstat.g{color:rgb(var(--c-g-ink));}
+.sh-meta .mstat.b{color:rgb(var(--c-b-ink));}
+.sh-meta .mstat.y{color:rgb(var(--c-y-ink));}
+.sh-meta .mstat.r{color:rgb(var(--c-r-ink));}
 .sh-meta .mtxt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.sh-meta .mdot{flex:none;opacity:.6;}
-.sh-walk-link{flex:none;color:#111;font-size:12.5px;font-weight:600;line-height:1.5;letter-spacing:-0.01em;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px;white-space:nowrap;}
+.sh-meta .mdot{flex:none;opacity:.55;}
+.sh-walk-link{flex:none;color:#111;font-size:12.5px;font-weight:700;line-height:1.5;letter-spacing:-0.02em;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px;white-space:nowrap;}
 .sh-walk-link:active{opacity:.5;}
 
-/* 대표 메뉴·영업시간 — 카드 박스 없이 1px 구분선만 */
-.sh-facts{margin-top:12px;border-top:1px solid rgba(17,17,17,.08);}
-.sh-fact{padding:9px 0 10px;border-bottom:1px solid rgba(17,17,17,.08);}
-.sh-menu-list .mrow{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:1px 0;line-height:1.45;}
-.sh-menu-list .mnm{font-size:14.5px;font-weight:700;letter-spacing:-0.015em;color:var(--label);min-width:0;}
-.sh-menu-list .mpr{font-size:14.5px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;}
-.sh-menu-list .unreg,.sh-hours .unreg{font-size:13.5px;font-weight:500;color:var(--label-3);letter-spacing:-0.01em;}
-.sh-hours{display:flex;align-items:center;justify-content:space-between;gap:8px;line-height:1.45;}
-.sh-hrs{font-weight:700;color:var(--label);font-size:14.5px;line-height:1.45;letter-spacing:-0.01em;}
-.sh-hrs.unreg{font-weight:500;color:var(--label-3);font-size:13.5px;}
-.sh-check{flex:none;font-size:11px;font-weight:500;line-height:1.4;color:var(--label-3);letter-spacing:0;white-space:nowrap;}
-.hpills{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;}
-.hpill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:var(--fill);color:var(--label-2);font-size:11.5px;font-weight:700;line-height:1.45;letter-spacing:-0.01em;white-space:nowrap;}
+/* 한 줄 메타 바로 아래 — 경고 배지·영업시간 상세·안내 */
+.hpills{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px;}
+.hpill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:var(--fill);color:var(--label-2);font-size:11px;font-weight:700;line-height:1.45;letter-spacing:-0.01em;white-space:nowrap;}
 .hpill.warn{background:rgb(var(--c-y-bg));color:rgb(var(--c-y-ink));}
+.sh-hrsdetail{margin-top:5px;font-size:11.5px;line-height:1.45;color:var(--label-3);letter-spacing:-0.01em;}
 .sh-note{margin-top:6px;padding:4px 8px;border-radius:7px;background:rgb(var(--c-y-bg));color:rgb(var(--c-y-ink));font-size:11.5px;font-weight:600;line-height:1.45;letter-spacing:-0.01em;text-align:left;}
 .sh-subnote{margin:4px 0 0;font-size:11.5px;line-height:1.45;color:var(--label-3);letter-spacing:-0.01em;}
 .sh-subnote.stale{color:rgb(var(--c-y-ink));}
+
+/* 대표 메뉴 — 카드 박스 없이 1px 구분선, 한 줄 2열 그리드(홀수·1개도 깔끔하게) */
+.sh-facts{margin-top:12px;border-top:1px solid rgba(17,17,17,.08);}
+.sh-fact{padding:9px 0 10px;border-bottom:1px solid rgba(17,17,17,.08);}
+.sh-menu-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px;row-gap:9px;}
+.sh-menu-list .mrow{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:0;padding:0;line-height:1.3;}
+.sh-menu-list .mrow:nth-child(even)::before{content:"";position:absolute;left:-8px;top:2px;bottom:2px;width:1px;background:rgba(17,17,17,.08);}
+.sh-menu-list .mrow:only-child{grid-column:1 / -1;}
+.sh-menu-list .mrow:only-child::before{display:none;}
+.sh-menu-list .mnm{font-size:14px;font-weight:700;letter-spacing:-0.02em;color:var(--label);line-height:1.35;max-width:100%;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
+.sh-menu-list .mpr{font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-0.01em;color:var(--label-2);line-height:1.4;white-space:nowrap;}
+.sh-menu-list .unreg{font-size:13.5px;font-weight:500;color:var(--label-3);letter-spacing:-0.01em;}
 
 /* 별점 + 한 줄 후기 — 한 줄 */
 .sh-ratebar{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid rgba(17,17,17,.08);}
@@ -456,29 +463,29 @@ a{color:inherit;}
     <div class="grab"></div>
     <div class="sh-hero">
       <img id="shImg" alt="">
-      <span class="sh-thumbtag">대표 이미지</span>
+      <div class="sh-heroinfo">
+        <div class="sh-htags">
+          <span class="sh-herocat" id="shHeroCat">한식</span>
+          <span class="sh-herostar" id="shHeroStar" hidden>★ 4.5 (3)</span>
+        </div>
+        <span class="sh-thumbtag">대표 이미지</span>
+      </div>
       <button class="sh-back" id="shBack" type="button" aria-label="목록으로 돌아가기">← 목록</button>
       <button class="sh-close" id="shClose" type="button" aria-label="닫기">✕</button>
     </div>
     <div class="sh-head">
-      <div class="sh-badges">
-        <span class="stp b" id="shStPill">제로페이 결제</span>
-        <span class="sh-starmeta" id="shMetaStar" hidden>★ 4.5 (3)</span>
-      </div>
       <div class="sh-name" id="shName">-</div>
       <div class="sh-meta" id="shMeta">
-        <span class="mtxt" id="shMetaTxt">-</span><span class="mdot" aria-hidden="true">·</span><a class="sh-walk-link" id="shNaver" href="#" target="_blank" rel="noopener" aria-label="네이버 지도로 도보 길찾기">길찾기 ↗</a>
+        <span class="mstat b" id="shStTxt">제로페이</span><span class="mdot" aria-hidden="true">·</span><span class="mtxt" id="shMetaTxt">약 57m(1분)</span><span class="mdot" id="shDotHrs" aria-hidden="true">·</span><span class="mtxt" id="shMetaHours">10:00~24:00</span><span class="mdot" aria-hidden="true">·</span><a class="sh-walk-link" id="shNaver" href="#" target="_blank" rel="noopener" aria-label="네이버 지도로 도보 길찾기">길찾기 ↗</a>
       </div>
+      <div class="hpills" id="shHoursPills" hidden></div>
+      <div class="sh-hrsdetail" id="shHoursDetail" hidden></div>
+      <div class="sh-note" id="shHoursNote" hidden></div>
     </div>
     <div class="sh-facts">
       <div class="sh-fact" id="shMenuCard">
         <div class="sh-menu-list" id="shMenu"><div class="mrow"><span class="unreg">미등록</span></div></div>
         <div class="sh-subnote" id="shMenuNote" hidden></div>
-      </div>
-      <div class="sh-fact" id="shHoursCard">
-        <div class="sh-hours"><span class="sh-hrs unreg" id="shHoursText">미등록</span><span class="sh-check" id="shHoursChecked" hidden>2026.12 확인</span></div>
-        <div class="hpills" id="shHoursPills" hidden></div>
-        <div class="sh-note" id="shHoursNote" hidden></div>
       </div>
     </div>
     <div class="sh-ratebar">

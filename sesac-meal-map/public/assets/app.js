@@ -361,6 +361,11 @@
       'y', '#5A4628', 'r', '#6E2C2C', '#1F242B'];
   }
   function isFlag(v){ return ['==', ['get', v], 1]; }
+  /* v10: 줌 비례 크기 — 최소 줌 z14.2 에서는 기존 크기 그대로, 확대할수록(z16 → z17 → z18) 커진다.
+     MapLibre 4.7.1 실측 확인: ['interpolate',['linear'],['zoom'], z, ['case', feature…], …] 허용(스타일 오류 0) */
+  function zoomRamp(a, b, c, d){
+    return ['interpolate', ['linear'], ['zoom'], 14.2, a, 16, b, 17, c, 18, d];
+  }
 
   /* v6: MapLibre symbol-sort-key 는 작을수록 먼저 배치된다(우선권).
      랜덤 강조(-1000) → 선택(-500) → 🟢 0 → 🔵 100 → 🟡 200 → 🔴 300 + 거리(m)*0.1 (가까운 매장이 항상 먼저)
@@ -402,8 +407,8 @@
     }
     if (!map.getLayer('campus-dot')) {
       map.addLayer({id: 'campus-dot', type: 'circle', source: CAMPUS_SRC,
-        paint: {'circle-radius': 5.5, 'circle-color': '#111111',
-                'circle-stroke-width': 2.2, 'circle-stroke-color': '#FFFFFF'}});
+        paint: {'circle-radius': zoomRamp(5.5, 6.0, 6.5, 7.0), 'circle-color': '#111111',
+                'circle-stroke-width': zoomRamp(2.2, 2.4, 2.6, 2.8), 'circle-stroke-color': '#FFFFFF'}});
     }
     if (!map.getLayer('stores-hit')) {
       /* 탭 영역 확대용 투명 원(점 4.5px는 손끝에 작다) — 화면에는 안 보임(circle-opacity 0) */
@@ -413,9 +418,17 @@
     if (!map.getLayer('stores-dots')) {
       map.addLayer({id: 'stores-dots', type: 'circle', source: STORE_SRC,
         paint: {
-          'circle-radius': ['case', isFlag('hot'), 6.5, isFlag('sel'), 5.5, 4.5],
+          'circle-radius': zoomRamp(
+            ['case', isFlag('hot'), 6.5, isFlag('sel'), 5.5, 4.5],
+            ['case', isFlag('hot'), 7.2, isFlag('sel'), 6.1, 5.0],
+            ['case', isFlag('hot'), 7.8, isFlag('sel'), 6.6, 5.4],
+            ['case', isFlag('hot'), 8.4, isFlag('sel'), 7.1, 5.8]),
           'circle-color': dotColorExpr(),
-          'circle-stroke-width': ['case', isFlag('hot'), 2.2, isFlag('sel'), 2.0, 1.5],
+          'circle-stroke-width': zoomRamp(
+            ['case', isFlag('hot'), 2.2, isFlag('sel'), 2.0, 1.5],
+            ['case', isFlag('hot'), 2.4, isFlag('sel'), 2.1, 1.6],
+            ['case', isFlag('hot'), 2.5, isFlag('sel'), 2.2, 1.7],
+            ['case', isFlag('hot'), 2.6, isFlag('sel'), 2.3, 1.8]),
           'circle-stroke-color': ['case', isFlag('hot'), 'rgba(255,255,255,0.96)', 'rgba(255,255,255,0.92)'],
           'circle-pitch-alignment': 'map'
         }});
@@ -430,12 +443,18 @@
             '\n', {},
             ['get', 'catShort'], {'font-scale': 0.86, 'text-font': ['literal', ['Noto Sans Regular']], 'text-color': SUB_INK}],
           'text-font': ['Noto Sans Regular'],
-          'text-size': ['case', isFlag('hot'), 13, isFlag('sel'), 12.6, 11.5],
-          'text-line-height': 1.12,
+          /* v10 줌 비례 매장명: z14.2 11.5 → z16 13 → z17 14.5 → z18 16px (hot/sel 은 그 위 상대 크기 유지, 카테고리 보조 0.86배 비례) */
+          'text-size': zoomRamp(
+            ['case', isFlag('hot'), 13, isFlag('sel'), 12.6, 11.5],
+            ['case', isFlag('hot'), 14.7, isFlag('sel'), 14.2, 13],
+            ['case', isFlag('hot'), 16.4, isFlag('sel'), 15.8, 14.5],
+            ['case', isFlag('hot'), 18.1, isFlag('sel'), 17.5, 16]),
+          'text-line-height': zoomRamp(1.12, 1.12, 1.13, 1.14),
           'text-letter-spacing': -0.02,
-          'text-max-width': 7.5,
+          /* 글자만 커지고 덩어리지 않도록 절대 줄폭(~86~91px)·점 간격을 미세 조정 */
+          'text-max-width': zoomRamp(7.5, 6.7, 6.2, 5.7),
           'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
-          'text-radial-offset': 0.55,
+          'text-radial-offset': zoomRamp(0.55, 0.52, 0.49, 0.46),
           'text-justify': 'auto',
           'text-allow-overlap': false,
           'text-ignore-placement': false,
@@ -447,7 +466,11 @@
         paint: {
           'text-color': inkColorExpr(),
           'text-halo-color': 'rgba(255,255,255,0.96)',
-          'text-halo-width': ['case', isFlag('hot'), 2.8, isFlag('sel'), 2.5, 2.2],
+          'text-halo-width': zoomRamp(
+            ['case', isFlag('hot'), 2.8, isFlag('sel'), 2.5, 2.2],
+            ['case', isFlag('hot'), 3.0, isFlag('sel'), 2.7, 2.4],
+            ['case', isFlag('hot'), 3.2, isFlag('sel'), 2.9, 2.6],
+            ['case', isFlag('hot'), 3.4, isFlag('sel'), 3.1, 2.8]),
           'text-halo-blur': 0
         }});
     }
@@ -456,7 +479,7 @@
         layout: {
           'text-field': ['get', 'name'],
           'text-font': ['Noto Sans Bold'],
-          'text-size': 10.5,
+          'text-size': zoomRamp(10.5, 11, 12, 13),
           'text-letter-spacing': -0.01,
           'text-anchor': 'left',
           'text-offset': [0.65, 0],
@@ -862,11 +885,37 @@
     if (S.gps) return '출발: 내 위치(GPS) · 도보';
     return '출발: ' + (CAMPUS.name || '새싹 금천캠퍼스') + ' · 도보';
   }
-  /* ---------- v9: 가까운 25곳 실제 대표 메뉴·영업시간 (정적 조회 맵, 없으면 미등록/확인 전) ---------- */
+  /* ---------- v9: 가까운 25곳 실제 대표 메뉴·영업시간 (정적 조회 맵, 없으면 미등록) ----------
+     v10: 영업시간은 매장명 아래 한 줄 메타에 컴팩트로 합치고, 경고·브레이크·라스트오더 배지와
+          복수 시간대 상세·안내 노트만 그 아래에 작게 보존한다. ---------- */
+  function realInfoOf(p){
+    return (REAL_INFO && REAL_INFO.stores) ? REAL_INFO.stores[String(p.id)] : null;
+  }
+  /* '매일 10:00~24:00' → '10:00~24:00' · '24시간 영업 …' → '24시간 영업' · '월~금 10:00~22:40 · 토·일 14:10~22:00' → '10:00~22:40' */
+  function compactHours(h){
+    if (!h) return '';
+    var s = String(h).trim();
+    if (/^24시간/.test(s)) return '24시간 영업';
+    var m = s.match(/(\d{1,2}:\d{2})\s*~\s*(익일\s*)?(\d{1,2}:\d{2})/);
+    if (m) return m[1] + '~' + (m[2] ? '익일 ' : '') + m[3];
+    return s.length > 12 ? s.slice(0, 11) + '…' : s;
+  }
+  /* 한 줄에 담지 못한 요일별·복수 시간대는 작은 상세 줄로 보존.
+     단일 시간대 + 요일 접두사(예: '월~토 16:00~22:30')는 휴무/경고 배지가 보완하므로 생략한다. */
+  function hoursDetailOf(h){
+    if (!h) return '';
+    var s = String(h).trim();
+    if (/^24시간/.test(s)) return s.indexOf('연중무휴') >= 0 ? '연중무휴' : '';
+    var body = s.replace(/^매일\s*/, '');
+    if (body === compactHours(s)) return '';
+    if (!/[·(]/.test(body)) return '';
+    return s;
+  }
   function renderRealInfo(p){
-    var info = (REAL_INFO && REAL_INFO.stores) ? REAL_INFO.stores[String(p.id)] : null;
+    var info = realInfoOf(p);
     var menuEl = $('#shMenu'), menuNoteEl = $('#shMenuNote');
-    var hrsEl = $('#shHoursText'), pillsEl = $('#shHoursPills'), noteEl = $('#shHoursNote'), checkEl = $('#shHoursChecked');
+    var metaHrsEl = $('#shMetaHours'), metaDotEl = $('#shDotHrs');
+    var pillsEl = $('#shHoursPills'), detailEl = $('#shHoursDetail'), noteEl = $('#shHoursNote');
     if (info && info.menuVerified && info.menu && info.menu.length) {
       menuEl.innerHTML = info.menu.map(function(m){
         return '<div class="mrow"><span class="mnm">' + esc(m[0]) + '</span><span class="mpr">' + esc(fmt(m[1])) + '원</span></div>';
@@ -882,20 +931,16 @@
       menuNoteEl.hidden = true; menuNoteEl.textContent = '';
     }
     if (!info) {
-      hrsEl.textContent = '미등록';
-      hrsEl.classList.add('unreg');
+      metaHrsEl.textContent = ''; metaHrsEl.hidden = true; metaDotEl.hidden = true;
       pillsEl.hidden = true; pillsEl.innerHTML = '';
+      detailEl.textContent = ''; detailEl.hidden = true;
       noteEl.hidden = true; noteEl.textContent = '';
-      checkEl.hidden = true;
       return;
     }
-    if (info.hoursVerified && info.hours) {
-      hrsEl.textContent = info.hours;
-      hrsEl.classList.remove('unreg');
-    } else {
-      hrsEl.textContent = '확인 전';
-      hrsEl.classList.add('unreg');
-    }
+    var ch = (info.hoursVerified && info.hours) ? compactHours(info.hours) : '';
+    metaHrsEl.textContent = ch;
+    metaHrsEl.hidden = !ch;
+    metaDotEl.hidden = !ch;
     var pills = [];
     if (info.warn) pills.push({t: info.warn, c: 'warn'});
     if (info.closed) pills.push({t: info.closed + ' 휴무', c: 'warn'});
@@ -905,10 +950,11 @@
       return '<span class="hpill' + (x.c ? ' ' + x.c : '') + '">' + esc(x.t) + '</span>';
     }).join('');
     pillsEl.hidden = !pills.length;
+    var det = (info.hoursVerified && info.hours) ? hoursDetailOf(info.hours) : '';
+    detailEl.textContent = det;
+    detailEl.hidden = !det;
     if (info.note) { noteEl.textContent = info.note; noteEl.hidden = false; }
     else { noteEl.hidden = true; noteEl.textContent = ''; }
-    checkEl.textContent = (REAL_INFO && REAL_INFO.checked) ? REAL_INFO.checked : '2026.12 확인';
-    checkEl.hidden = false;
   }
   function renderSheet(p){
     var st = ST[p.status];
@@ -920,22 +966,23 @@
       img.src = src;
     }
     img.alt = p.cat + ' 대표 이미지 (카테고리 예시)';
-    $('#shName').textContent = p.name;
-    $('#shMetaTxt').textContent = (S.gps ? p.cat + ' · 내 위치에서 약 ' : p.cat + ' · 약 ') + d + 'm · 도보 ' + w + '분';
-    var pill = $('#shStPill');
-    pill.className = 'stp ' + st.cls;
-    pill.textContent = st.t;
-    var nav = $('#shNaver');
-    nav.href = naverUrl(p);
-    nav.title = originText();
+    $('#shHeroCat').textContent = p.cat;
     var rcN = ratingCount(p);
-    var starEl = $('#shMetaStar');
+    var starEl = $('#shHeroStar');
     if (rcN > 0) {
       starEl.textContent = '★ ' + fmtAvg(ratingAvg(p)) + ' (' + rcN + ')';
       starEl.hidden = false;
     } else {
       starEl.hidden = true;
     }
+    $('#shName').textContent = p.name;
+    var stEl = $('#shStTxt');
+    stEl.className = 'mstat ' + st.cls;
+    stEl.textContent = st.label;
+    $('#shMetaTxt').textContent = (S.gps ? '내 위치 약 ' : '약 ') + d + 'm(' + w + '분)';
+    var nav = $('#shNaver');
+    nav.href = naverUrl(p);
+    nav.title = originText();
     renderRealInfo(p);
     renderRating(p);
     renderReviews(p);
