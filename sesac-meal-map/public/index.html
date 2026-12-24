@@ -293,7 +293,7 @@ a{color:inherit;}
 .side-hide,.side-show{display:none;}
 
 /* =====================================================================
-   노트북·데스크톱 (>= 900px) — 좌측 분할 패널(clamp 340~400px) + 전체 화면 지도
+   노트북·데스크톱 (>= 900px) — 우측 분할 패널(clamp 340~400px) + 전체 화면 지도
    · 모바일(< 900px) 규칙은 그대로 두고 여기서만 덮어쓴다
    ===================================================================== */
 @media (min-width: 900px){
@@ -301,16 +301,15 @@ a{color:inherit;}
   .app{ --side-w: clamp(340px, 30vw, 400px); --side-cur: 0px; }
   .app.side-open{ --side-cur: var(--side-w); }
 
-  /* --- 지도 위 플로팅 검색·필터 카드 --- */
+  /* --- 지도 위 플로팅 검색·필터 카드(좌측 고정) --- */
   .hdr{
-    position:absolute; top:12px; left:calc(var(--side-w) + 12px);
-    width:min(540px, calc(100% - var(--side-w) - 24px));
+    position:absolute; top:12px; left:12px;
+    width:min(540px, calc(100% - var(--side-cur) - 24px));
     padding:10px 12px 12px; background:#FFFFFF;
     border:1px solid rgba(17,17,17,.06); border-radius:16px;
     box-shadow:0 1px 4px rgba(0,0,0,.10); z-index:500; opacity:1;
-    transition:left 320ms cubic-bezier(0.22,1,0.36,1), width 320ms cubic-bezier(0.22,1,0.36,1), opacity .15s;
+    transition:width 320ms cubic-bezier(0.22,1,0.36,1), opacity .15s;
   }
-  .app.side-hidden .hdr{ left:calc(12px + 84px + 8px); width:min(540px, calc(100% - 12px - 84px - 8px - 12px)); }
   .hdr .searchwrap input{ background:var(--fill); }
   .filterstrip{ flex-direction:column; align-items:flex-start; gap:6px; height:auto; margin:8px 0 0; padding:0; overflow:visible; }
   .filterstrip .vdiv{ display:none; }
@@ -318,13 +317,13 @@ a{color:inherit;}
   .catrow{ gap:16px; height:30px; padding-right:0; overflow:visible; }
   .catrow .tbtn{ height:30px; }
 
-  /* --- 좌측 패널: 목록(#peek)과 상세(#sheet)가 같은 열을 공유 --- */
+  /* --- 우측 패널: 목록(#peek)과 상세(#sheet)가 같은 열을 공유 --- */
   .peek,.sheet{
-    position:absolute; top:0; bottom:0; left:0; right:auto;
+    position:absolute; top:0; bottom:0; right:0; left:auto;
     width:var(--side-w); height:100% !important; max-height:none;
     border-radius:0; background:var(--bg);
-    border-right:1px solid var(--row-line);
-    transform:none; translate:-100% 0;
+    border-left:1px solid var(--row-line);
+    transform:none; translate:100% 0;
     transition:translate 320ms cubic-bezier(0.22,1,0.36,1), opacity 220ms ease;
     will-change:translate;
   }
@@ -335,39 +334,39 @@ a{color:inherit;}
   .peek .peek-cap{ height:auto; min-height:0; padding:12px 12px 8px; flex-wrap:wrap; row-gap:8px; column-gap:8px; cursor:default; touch-action:auto; }
   .peek .peek-grab{ display:none; }
   .peek .cap-t{ order:1; flex:1; text-align:left; font-size:13px; font-weight:700; color:var(--label); }
-  .peek .side-hide{ display:inline-flex; align-items:center; gap:1px; order:1; appearance:none; -webkit-appearance:none; border:none; height:30px; padding:0 10px 0 4px; border-radius:999px; background:var(--fill); color:var(--label-2); font-size:12px; font-weight:700; white-space:nowrap; }
+  .peek .side-hide{ display:inline-flex; align-items:center; gap:1px; order:1; appearance:none; -webkit-appearance:none; border:none; height:30px; padding:0 4px 0 10px; border-radius:999px; background:var(--fill); color:var(--label-2); font-size:12px; font-weight:700; white-space:nowrap; }
   .peek .side-hide .glyph{ width:16px; height:16px; }
   .peek .side-hide:active{ filter:brightness(.96); }
   .peek .peekctl{ order:2; flex:1 0 100%; gap:12px; }
   .peek .peek-list{ flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
   .peek .peek-cap,.peek .peek-list{ transition:opacity 220ms ease, transform 220ms cubic-bezier(0.22,1,0.36,1); }
-  .app.side-detail .peek .peek-cap,.app.side-detail .peek .peek-list{ opacity:0; transform:translateX(-12px); pointer-events:none; }
+  .app.side-detail .peek .peek-cap,.app.side-detail .peek .peek-list{ opacity:0; transform:translateX(12px); pointer-events:none; }
   .app.side-detail .peek{ pointer-events:none; }
 
-  /* 상세 뷰 — 같은 패널 안에서 220ms 페이드 + ±12px 슬라이드 */
+  /* 상세 뷰 — 같은 패널 안에서 220ms 페이드 + ±12px 슬라이드(우측 패널 기준: 새 화면은 지도 쪽에서) */
   .sheet{ z-index:650; padding:0 16px 28px; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; opacity:0; pointer-events:none; }
   .app.side-detail .sheet{ opacity:1; pointer-events:auto; }
   .sheet .grab{ display:none; }
   .sheet .sh-hero{ margin:0 -16px; height:150px; }
   .sheet .sh-back{ display:inline-flex; align-items:center; gap:4px; }
-  .sheet .sh-inner{ transition:opacity 220ms ease, transform 220ms cubic-bezier(0.22,1,0.36,1); transform:translateX(12px); }
+  .sheet .sh-inner{ transition:opacity 220ms ease, transform 220ms cubic-bezier(0.22,1,0.36,1); transform:translateX(-12px); }
   .app.side-detail .sheet .sh-inner{ transform:none; }
 
-  /* 지도 위 컨트롤·출처·토스트 */
-  .mapctl{ bottom:16px; right:14px; }
-  .osm{ left:calc(var(--side-cur) + 12px); bottom:6px; transition:left 320ms cubic-bezier(0.22,1,0.36,1), opacity .15s; }
+  /* 지도 위 컨트롤·출처·토스트 — 패널이 열린 만큼 왼쪽으로 비켜난다 */
+  .mapctl{ bottom:16px; right:calc(var(--side-cur) + 12px); transition:right 320ms cubic-bezier(0.22,1,0.36,1), opacity .15s; }
+  .osm{ left:12px; bottom:6px; transition:opacity .15s; }
   .app:not(.sheet-open):not(.peek-open) .toast,
-  .toast{ bottom:24px; left:calc(50% + var(--side-cur) / 2); transition:opacity .2s, transform .2s, left 320ms cubic-bezier(0.22,1,0.36,1); }
+  .toast{ bottom:24px; left:calc(50% - var(--side-cur) / 2); transition:opacity .2s, transform .2s, left 320ms cubic-bezier(0.22,1,0.36,1); }
 
-  /* 목록 열기 필 — 지도 위 흰색 원형 버튼과 같은 스타일 */
-  .side-show{ display:inline-flex; align-items:center; justify-content:center; gap:5px; position:absolute; top:12px; left:12px; z-index:480; width:84px; height:40px; padding:0; border-radius:999px; background:#FFFFFF; border:1px solid rgba(0,0,0,.08); box-shadow:0 1px 4px rgba(0,0,0,.10); color:#1A1A1A; font-size:13.5px; font-weight:700; letter-spacing:-0.01em; opacity:0; pointer-events:none; transform:translateX(-6px); transition:opacity .16s ease .12s, transform .16s ease .12s; }
+  /* 목록 열기 필 — 지도 우상단, 패널이 숨겨졌을 때 나타난다 */
+  .side-show{ display:inline-flex; align-items:center; justify-content:center; gap:5px; position:absolute; top:12px; right:12px; left:auto; z-index:480; width:84px; height:40px; padding:0; border-radius:999px; background:#FFFFFF; border:1px solid rgba(0,0,0,.08); box-shadow:0 1px 4px rgba(0,0,0,.10); color:#1A1A1A; font-size:13.5px; font-weight:700; letter-spacing:-0.01em; opacity:0; pointer-events:none; transform:translateX(6px); transition:opacity .16s ease .12s, transform .16s ease .12s; }
   .side-show svg{ width:17px; height:17px; display:block; }
   .side-show:active{ transform:scale(.97); }
   .app.side-hidden .side-show{ opacity:1; pointer-events:auto; transform:none; }
 }
 
 @media (min-width: 900px) and (prefers-reduced-motion: reduce){
-  .peek,.sheet,.hdr,.osm,.toast,.side-show,.peek .peek-cap,.peek .peek-list,.sheet .sh-inner{ transition-duration:.01ms !important; transition-delay:0s !important; }
+  .peek,.sheet,.hdr,.mapctl,.osm,.toast,.side-show,.peek .peek-cap,.peek .peek-list,.sheet .sh-inner{ transition-duration:.01ms !important; transition-delay:0s !important; }
 }
 </style>
 </head>
@@ -448,12 +447,12 @@ a{color:inherit;}
         </div>
       </div>
       <span class="cap-t" id="capText">전체 · 0곳</span>
-      <button class="side-hide" id="btnHideList" type="button" aria-label="목록 숨기기" title="목록 숨기기"><svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg><span>목록 숨기기</span></button>
+      <button class="side-hide" id="btnHideList" type="button" aria-label="목록 숨기기" title="목록 숨기기"><span>목록 숨기기</span><svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button>
     </div>
     <div class="peek-list" id="peekList"></div>
   </section>
 
-  <!-- 데스크톱(>= 900px) 전용: 목록 패널이 숨겨졌을 때 지도 위에 뜨는 목록 열기 버튼 -->
+  <!-- 데스크톱(>= 900px) 전용: 우측 목록 패널이 숨겨졌을 때 지도 우상단에 뜨는 목록 열기 버튼 -->
   <button class="side-show" id="btnShowList" type="button" aria-label="목록 보기" title="목록 보기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg><span>목록</span></button>
 
   <!-- ===== 매장 카드 바텀시트 (핀 탭 → 상세) — 중복 정보 없이 한 줄 메타 + 인라인 길찾기 ===== -->

@@ -30,7 +30,7 @@
 
   var mapEl = document.getElementById('map');
   var appEl = document.getElementById('app');
-  /* 데스크톱(>= 900px)에서는 부팅 전부터 좌측 목록 패널을 열린 상태로 그려 둔다(부트 오버레이 아래) */
+  /* 데스크톱(>= 900px)에서는 부팅 전부터 우측 목록 패널을 열린 상태로 그려 둔다(부트 오버레이 아래) */
   if (window.matchMedia && window.matchMedia('(min-width: 900px)').matches) appEl.classList.add('side-open');
 
   var CAMPUS = null, CATS = [], PLACES = [], BYID = new Map();
@@ -107,9 +107,9 @@
   }
 
   /* =====================================================================
-     데스크톱(>= 900px) 좌측 분할 패널 — 목록(#peek)/상세(#sheet) + 지도 패딩
+     데스크톱(>= 900px) 우측 분할 패널 — 목록(#peek)/상세(#sheet) + 지도 패딩
      · 지도는 항상 전체 화면(full-bleed) 캔버스 그대로 두고,
-       왼쪽 패널이 덮는 만큼 map.easeTo({padding:{left}}) 만 움직인다
+       오른쪽 패널이 덮는 만큼 map.easeTo({padding:{right}}) 만 움직인다
        → 캔버스 리사이즈·타일 재렌더 없이 60fps 로 부드럽게 따라온다
      · S.side: 'list'(목록) | 'detail'(상세) | 'hidden'(전체 지도)
      ===================================================================== */
@@ -143,7 +143,7 @@
     if (!w) w = Math.min(400, Math.max(340, Math.round(window.innerWidth * 0.30)));
     return w;
   }
-  function mapPadLeft(){
+  function mapPadRight(){
     if (!isDesktop()) return 0;
     return (S.side === 'list' || S.side === 'detail') ? panelWidthPx() : 0;
   }
@@ -151,7 +151,7 @@
     if (!isDesktop()) return 0;
     return Math.max(0, Math.round($('.hdr').getBoundingClientRect().bottom - appRect().top) + 10);
   }
-  function desktopPad(){ return {top: hdrClearPx(), bottom: 0, left: mapPadLeft(), right: 0}; }
+  function desktopPad(){ return {top: hdrClearPx(), bottom: 0, left: 0, right: mapPadRight()}; }
   function setMapPadding(animate){
     if (!map || !isDesktop()) return;
     var pad = desktopPad(), cur = map.getPadding();
@@ -321,7 +321,7 @@
 
   function centerOnCampus(z){
     if (isDesktop()) {
-      /* 데스크톱: 지도 패딩(좌측 패널 + 상단 플로팅 헤더) 안의 정중앙에 캠퍼스를 놓는다 */
+      /* 데스크톱: 지도 패딩(우측 패널 + 상단 플로팅 헤더) 안의 정중앙에 캠퍼스를 놓는다 */
       map.jumpTo({center: [CAMPUS.lon, CAMPUS.lat], zoom: z, padding: desktopPad()});
       return;
     }
@@ -1158,7 +1158,7 @@
     drawRoute(p);
     refreshPins();
     if (isDesktop()) {
-      /* 데스크톱: 같은 왼쪽 패널이 목록 ↔ 상세로 교체된다(숨김 상태였으면 상세 모드로 슬라이드 인) */
+      /* 데스크톱: 같은 오른쪽 패널이 목록 ↔ 상세로 교체된다(숨김 상태였으면 상세 모드로 슬라이드 인) */
       setSideClasses('detail');
       requestAnimationFrame(function(){ fitDetailDesktop(p); });
       return;
@@ -1428,7 +1428,7 @@
   /* 🎲 당첨 매장을 헤더·목록 사이 보이는 지도 정중앙으로 (점선 경로 없음) */
   function centerOnRandom(p){
     if (isDesktop()) {
-      /* 데스크톱: 현재 지도 패딩(좌측 패널 + 상단 헤더) 안의 정중앙으로 */
+      /* 데스크톱: 현재 지도 패딩(우측 패널 + 상단 헤더) 안의 정중앙으로 */
       map.flyTo({
         center: [p.lon, p.lat],
         zoom: Math.max(map.getZoom(), 17),
@@ -1518,7 +1518,7 @@
     updateStatCounts();
     applyFilters();            // peek 행을 먼저 채워 실제 peek 높이로 --peek-h 를 맞춘 뒤 지도 중심을 잡는다
     syncChrome();
-    initSide();                // 데스크톱(>= 900px): 좌측 목록 패널 + 지도 패딩 초기화
+    initSide();                // 데스크톱(>= 900px): 우측 목록 패널 + 지도 패딩 초기화
     centerOnCampus(16);
     zoomClass();
     window.__mealLoaded = true;
