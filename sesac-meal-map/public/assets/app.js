@@ -4,7 +4,7 @@
      새싹 금천 식권 지도 v2 — 실데이터(/api/load) 연결판
      · 매장·상태·거리·좌표: GET /api/load (Neon 실 DB, 765곳)
      · 판정 저장: POST /api/verify (g 비플식권 성공 / r 결제 거절) · 되돌리기 /api/verify/undo
-     · 대표 메뉴·영업시간은 아직 DB에 없어 '미등록'으로 표시 (샘플 값 없음)
+     · 대표 메뉴·영업시간: assets/real_info_25.json (가까운 25곳, 2026.12 확인) — 그 외/미확인은 '미등록'/'확인 전'
      ===================================================================== */
   var $ = function(s){ return document.querySelector(s); };
   var $$ = function(s){ return Array.prototype.slice.call(document.querySelectorAll(s)); };
@@ -32,6 +32,7 @@
   var appEl = document.getElementById('app');
 
   var CAMPUS = null, CATS = [], PLACES = [], BYID = new Map();
+  var REAL_INFO = null;                  /* assets/real_info_25.json — 실 DB merchant_id 키, 정적 조회 맵 */
   var gpsMarkerObj = null, gpsEl = null, hotEl = null, hotMarkerObj = null, hotRingId = null;
   var map = null, booted = false, lastZoomBucket = null, dataSeq = 0;
 
@@ -157,7 +158,7 @@
       style: style,
       center: [CAMPUS.lon, CAMPUS.lat],
       zoom: 16,
-      minZoom: 15,
+      minZoom: 14.2,
       maxZoom: 18,
       attributionControl: false,
       dragRotate: false,
@@ -703,6 +704,54 @@
     if (S.gps) return '출발: 내 위치(GPS) · 도보';
     return '출발: ' + (CAMPUS.name || '새싹 금천캠퍼스') + ' · 도보';
   }
+  /* ---------- v9: 가까운 25곳 실제 대표 메뉴·영업시간 (정적 조회 맵, 없으면 미등록/확인 전) ---------- */
+  function renderRealInfo(p){
+    var info = (REAL_INFO && REAL_INFO.stores) ? REAL_INFO.stores[String(p.id)] : null;
+    var menuEl = $('#shMenu'), menuNoteEl = $('#shMenuNote');
+    var hrsEl = $('#shHoursText'), pillsEl = $('#shHoursPills'), noteEl = $('#shHoursNote'), checkEl = $('#shHoursChecked');
+    if (info && info.menuVerified && info.menu && info.menu.length) {
+      menuEl.innerHTML = info.menu.map(function(m){
+        return '<div class="mrow"><span class="mnm">' + esc(m[0]) + '</span><span class="mpr">' + esc(fmt(m[1])) + '원</span></div>';
+      }).join('');
+    } else {
+      menuEl.innerHTML = '<div class="mrow"><span class="unreg">미등록</span></div>';
+    }
+    if (info && info.menuNote) {
+      menuNoteEl.textContent = info.menuNote;
+      menuNoteEl.classList.toggle('stale', !!info.menuStale);
+      menuNoteEl.hidden = false;
+    } else {
+      menuNoteEl.hidden = true; menuNoteEl.textContent = '';
+    }
+    if (!info) {
+      hrsEl.textContent = '미등록';
+      hrsEl.classList.add('unreg');
+      pillsEl.hidden = true; pillsEl.innerHTML = '';
+      noteEl.hidden = true; noteEl.textContent = '';
+      checkEl.hidden = true;
+      return;
+    }
+    if (info.hoursVerified && info.hours) {
+      hrsEl.textContent = info.hours;
+      hrsEl.classList.remove('unreg');
+    } else {
+      hrsEl.textContent = '확인 전';
+      hrsEl.classList.add('unreg');
+    }
+    var pills = [];
+    if (info.warn) pills.push({t: info.warn, c: 'warn'});
+    if (info.closed) pills.push({t: info.closed + ' 휴무', c: 'warn'});
+    if (info.breakTime) pills.push({t: '브레이크 ' + info.breakTime, c: ''});
+    if (info.lastOrder) pills.push({t: '라스트오더 ' + info.lastOrder, c: ''});
+    pillsEl.innerHTML = pills.map(function(x){
+      return '<span class="hpill' + (x.c ? ' ' + x.c : '') + '">' + esc(x.t) + '</span>';
+    }).join('');
+    pillsEl.hidden = !pills.length;
+    if (info.note) { noteEl.textContent = info.note; noteEl.hidden = false; }
+    else { noteEl.hidden = true; noteEl.textContent = ''; }
+    checkEl.textContent = (REAL_INFO && REAL_INFO.checked) ? REAL_INFO.checked : '2026.12 확인';
+    checkEl.hidden = false;
+  }
   function renderSheet(p){
     var st = ST[p.status];
     var d = distOf(p), w = walkOf(p);
@@ -729,6 +778,7 @@
     } else {
       starEl.hidden = true; starDot.hidden = true;
     }
+    renderRealInfo(p);
     renderRating(p);
     renderReviews(p);
   }
@@ -1221,8 +1271,14 @@
       if (!r.ok) throw new Error('load ' + r.status);
       return r.json();
     });
-    Promise.all([styleP, dataP]).then(function(res){
+    /* 정적 조회 맵 — 실패해도 앱은 그대로 뜬다(메뉴·영업시간만 미등록/확인 전) */
+    var infoP = fetch('assets/real_info_25.json', {cache: 'no-store'}).then(function(r){
+      return r.ok ? r.json() : null;
+    }).catch(function(){ return null; });
+    Promise.all([styleP, dataP, infoP]).then(function(res){
       var style = res[0], d = res[1];
+      REAL_INFO = res[2] || null;
+      window.__mealReal = REAL_INFO;
       if (!d || !d.m || !d.campus) throw new Error('bad /api/load payload');
       applyLoad(d);
       initMap(style);
@@ -1239,6 +1295,7 @@
     byId: function(id){ return BYID.get(id); },
     storeSource: function(){ return map && map.getSource(STORE_SRC); },
     hotRing: function(){ return hotEl; },
+    realInfo: function(){ return REAL_INFO; },
     visibleBandIds: function(){ return visiblePlaces().map(function(p){ return p.id; }); }
   };
 

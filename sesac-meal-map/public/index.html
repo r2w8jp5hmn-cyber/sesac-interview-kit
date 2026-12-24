@@ -210,17 +210,27 @@ a{color:inherit;}
 .sh-card{background:var(--sheet-card);border-radius:12px;padding:6px 14px 7px;}
 .sh-k{font-size:12.5px;font-weight:700;color:var(--label-2);letter-spacing:0;display:flex;align-items:center;gap:6px;line-height:1.5;}
 .sample{font-size:11px;font-weight:700;color:rgb(var(--c-y-ink));background:rgb(var(--c-y-bg));padding:1px 6px;border-radius:999px;letter-spacing:0;line-height:1.45;}
-.sh-menu{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:1px;line-height:1.35;}
-.sh-menu b{font-size:15.5px;font-weight:700;letter-spacing:-0.015em;}
-.sh-menu span{font-size:15.5px;font-weight:700;font-variant-numeric:tabular-nums;}
-.sh-menu .unreg,.sh-hours .unreg{font-size:13.5px;font-weight:500;color:var(--label-3);letter-spacing:-0.01em;}
-.sh-hours{display:flex;align-items:center;gap:6px;margin-top:2px;font-size:13px;font-weight:600;line-height:1.5;}
+/* v9: 가까운 25곳 실제 대표 메뉴·영업시간 (2026.12 확인) */
+.sh-menu-list{margin-top:1px;}
+.sh-menu-list .mrow{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:1px;line-height:1.4;}
+.sh-menu-list .mnm{font-size:15px;font-weight:700;letter-spacing:-0.015em;color:var(--label);min-width:0;}
+.sh-menu-list .mpr{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.sh-menu-list .unreg,.sh-hours .unreg{font-size:13.5px;font-weight:500;color:var(--label-3);letter-spacing:-0.01em;}
+.sh-hours{display:flex;align-items:center;gap:6px;margin-top:1px;line-height:1.45;}
 .hstate{flex:none;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;letter-spacing:normal;}
 .hstate.ho{background:rgb(var(--c-g-bg));color:rgb(var(--c-g-ink));}
 .hstate.hb{background:rgb(var(--c-y-bg));color:rgb(var(--c-y-ink));}
 .hstate.hn{background:rgb(var(--c-b-bg));color:rgb(var(--c-b-ink));}
 .hstate.hc{background:rgb(var(--c-r-bg));color:rgb(var(--c-r-ink));}
-.sh-hrs{font-weight:400;color:var(--label-2);font-size:13px;line-height:1.5;}
+.sh-hrs{font-weight:700;color:var(--label);font-size:14.5px;line-height:1.45;letter-spacing:-0.01em;}
+.sh-hrs.unreg{font-weight:500;color:var(--label-3);font-size:13.5px;}
+.hpills{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px;}
+.hpill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:var(--fill);color:var(--label-2);font-size:11.5px;font-weight:700;line-height:1.45;letter-spacing:-0.01em;white-space:nowrap;}
+.hpill.warn{background:rgb(var(--c-y-bg));color:rgb(var(--c-y-ink));}
+.sh-note{margin-top:5px;padding:4px 8px;border-radius:7px;background:rgb(var(--c-y-bg));color:rgb(var(--c-y-ink));font-size:11.5px;font-weight:600;line-height:1.45;letter-spacing:-0.01em;text-align:left;}
+.sh-subnote{margin:4px 0 1px;font-size:11.5px;line-height:1.45;color:var(--label-3);letter-spacing:-0.01em;}
+.sh-subnote.stale{color:rgb(var(--c-y-ink));}
+.sh-check{margin-top:5px;font-size:11px;font-weight:500;line-height:1.4;color:var(--label-3);text-align:right;letter-spacing:0;}
 .sh-verdict{display:flex;gap:8px;margin-top:10px;}
 .vb{flex:1;min-height:44px;padding:0 14px;border:none;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;line-height:1.35;letter-spacing:normal;}
 .vb:active{filter:brightness(.96);}
@@ -374,13 +384,17 @@ a{color:inherit;}
       <span class="mtxt" id="shMetaTxt">-</span><span class="mdot" id="shStarDot" aria-hidden="true" hidden>·</span><span class="sh-starmeta" id="shMetaStar" hidden>★ 4.5 (3)</span><span class="mdot" aria-hidden="true">·</span><a class="sh-walk-link" id="shNaver" href="#" target="_blank" rel="noopener" aria-label="네이버 지도로 도보 길찾기">길찾기 ↗</a>
     </div>
     <div class="sh-grid">
-      <div class="sh-card">
+      <div class="sh-card" id="shMenuCard">
         <div class="sh-k">대표 메뉴</div>
-        <div class="sh-menu"><span class="unreg" id="shMenu">미등록</span></div>
+        <div class="sh-menu-list" id="shMenu"><div class="mrow"><span class="unreg">미등록</span></div></div>
+        <div class="sh-subnote" id="shMenuNote" hidden></div>
       </div>
-      <div class="sh-card">
+      <div class="sh-card" id="shHoursCard">
         <div class="sh-k">영업시간</div>
         <div class="sh-hours"><span class="sh-hrs unreg" id="shHoursText">미등록</span></div>
+        <div class="hpills" id="shHoursPills" hidden></div>
+        <div class="sh-note" id="shHoursNote" hidden></div>
+        <div class="sh-check" id="shHoursChecked" hidden>2026.12 확인</div>
       </div>
       <div class="sh-card" id="shRateCard">
         <div class="sh-k"><span>내 별점</span><span class="sh-kr none" id="shRateAvg">첫 별점을 남겨 주세요</span></div>
@@ -406,7 +420,7 @@ a{color:inherit;}
       <button class="vb r" data-v="r" type="button">안 됨</button>
       <button class="vb c" data-v="closed" type="button">문 닫음</button>
     </div>
-    <div class="sh-micro" id="shMicro">영업시간·대표 메뉴는 출시 전 상위 50곳부터 순차 반영 예정 · 됨/안 됨 판정은 누르면 동기 지도에 바로 저장돼요</div>
+    <div class="sh-micro" id="shMicro">가까운 25곳 메뉴·영업시간 반영(2026.12 기준) · 변동될 수 있어요</div>
   </section>
 
   <div class="toast" id="toast"></div>
