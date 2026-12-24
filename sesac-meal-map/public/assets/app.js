@@ -23,7 +23,10 @@
   var CAT_SHORT = {'분식·간편식':'분식','치킨·피자':'치킨','카페·제과':'카페'};
   var IMG_DIR = 'images/categories/';
   var POLL_MS = 15000;
-  var NICK_KEY = 'sesac_meal_nick';      /* 실서비스와 같은 닉네임 키 */
+  var NICK_KEY = 'sesac_meal_nick';      /* 실서비스(main)와 같은 닉네임 키 — v2는 읽기만 한다 */
+  var UID_KEY = 'smm_anon_id';           /* 익명 기기 키 — 첫 저장 때 1회 생성, X-User 로 전송 */
+  var MYRATE_KEY = 'smm_my_ratings';     /* 이 기기에서 남긴 내 별점 {매장id: 점수} */
+  var MYREV_KEY = 'smm_my_review_ids';   /* 이 기기에서 남긴 내 후기 id 목록 */
 
   var mapEl = document.getElementById('map');
   var appEl = document.getElementById('app');
@@ -37,8 +40,11 @@
     show: {g:true, b:true, y:false, r:false},   /* 실서비스 기본 노출: 🟢·🔵 */
     sort: 'dist',
     sel: null, hot: null, peek: false,
-    gps: null, v: null, writing: false
+    gps: null, v: null, writing: false,
+    myRating: {}, myReviewIds: {}, writingRating: false, writingReview: false, deletingReview: false
   };
+  loadMyRating();
+  loadMyReviewIds();
   window.__mealState = S;
   window.__mealPlaces = PLACES;
 
@@ -49,6 +55,13 @@
   }
   function distOf(p){ return S.gps ? Math.round(hav(S.gps.lat, S.gps.lon, p.lat, p.lon)) : p.dist; }
   function walkOf(p){ return Math.max(1, Math.ceil(distOf(p) / 70)); }
+  /* 별점·후기 (v8) — 새 Dynamo 키 rt=[평균, 인원] · rc=후기 수 · rv=후기 목록 */
+  function ratingOf(p){ return (p && p.rt) ? p.rt : null; }
+  function ratingCount(p){ return ratingOf(p) ? ratingOf(p)[1] : 0; }
+  function ratingAvg(p){ return ratingOf(p) ? ratingOf(p)[0] : 0; }
+  function reviewCount(p){ return (p && p.rc) ? p.rc : 0; }
+  function reviewsOf(p){ return (p && p.rv) ? p.rv : []; }
+  function fmtAvg(a){ return (Math.round(Number(a) * 10) / 10).toFixed(1); }
 
   function shortName(name){
     var s = String(name || '').replace(/\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim();
@@ -105,11 +118,17 @@
       var catName = CATS[a[3]] || '기타';
       var st = ST[a[5]] ? String(a[5]) : 'y';
       var dist = (a[4] == null) ? Math.round(hav(CAMPUS.lat, CAMPUS.lon, lat, lon)) : Number(a[4]);
+      var pid = Number(a[0]);
+      var dy = (d.dyn && d.dyn[String(pid)]) || null;
+      var rv = (dy && Array.isArray(dy.rv)) ? dy.rv : [];
+      var rt = (dy && Array.isArray(dy.rt) && dy.rt.length === 2 && Number(dy.rt[1]) > 0) ? [Number(dy.rt[0]), Number(dy.rt[1])] : null;
+      var rc = (dy && dy.rc != null) ? Number(dy.rc) : rv.length;
       next.push({
-        id: Number(a[0]), name: String(a[1] == null ? '' : a[1]), short: shortName(a[1]),
+        id: pid, name: String(a[1] == null ? '' : a[1]), short: shortName(a[1]),
         cat: catName, cshort: CAT_SHORT[catName] || catName, catKey: CATKEY[catName] || 'default',
         addr: a[2] ? String(a[2]) : '', dist: dist, status: st, base: ST[a[7]] ? String(a[7]) : st,
-        phone: a[6] ? String(a[6]) : '', lat: lat, lon: lon
+        phone: a[6] ? String(a[6]) : '', lat: lat, lon: lon,
+        rt: rt, rc: (isFinite(rc) && rc > 0) ? rc : 0, rv: rv
       });
     }
     next.sort(function(x, y){ return x.dist - y.dist || x.id - y.id; });
@@ -376,12 +395,17 @@
   }
   function pass(p){ return !!S.show[p.status] && baseOk(p); }
   function sortCmp(a, b){
-    if (S.sort === 'reco') {
-      var ra = STATUS_RANK[a.status] == null ? 9 : STATUS_RANK[a.status];
-      var rb = STATUS_RANK[b.status] == null ? 9 : STATUS_RANK[b.status];
-      if (ra !== rb) return ra - rb;
+    if (S.sort === 'rating') {
+      /* 별점순: 별점 있는 매장 먼저 → 평균 높은 순 → 후기 많은 순 → 별점 인원 많은 순 → 가까운 순 */
+      var ra = ratingCount(a) > 0, rb = ratingCount(b) > 0;
+      if (ra !== rb) return ra ? -1 : 1;
+      if (ra) {
+        var av = ratingAvg(b) - ratingAvg(a); if (av) return av;
+        var rv = reviewCount(b) - reviewCount(a); if (rv) return rv;
+        var ct = ratingCount(b) - ratingCount(a); if (ct) return ct;
+      }
     }
-    return distOf(a) - distOf(b);
+    return (distOf(a) - distOf(b)) || (a.id - b.id);
   }
   function exclusionRects(){
     var mr = mapEl.getBoundingClientRect(); var out = [];
@@ -433,6 +457,10 @@
     var sep = '<span class="sep">·</span>';
     var meta = '<span>' + esc(p.cat) + '</span>' + sep + '<span>' + esc(distTxt) + '</span>' + sep +
                '<span>도보 ' + walkOf(p) + '분</span>';
+    var rcN = ratingCount(p), rvN = reviewCount(p), rate = '';
+    if (rcN > 0 && rvN > 0) rate = '★ ' + fmtAvg(ratingAvg(p)) + ' · 후기 ' + rvN;
+    else if (rcN > 0) rate = '★ ' + fmtAvg(ratingAvg(p));
+    else if (rvN > 0) rate = '후기 ' + rvN;
     return '<div class="row ' + p.status + '" data-id="' + p.id + '">' +
       '<div class="mline1">' +
         '<span class="mname rn">' + esc(p.name) + '</span>' +
@@ -440,6 +468,7 @@
       '</div>' +
       '<div class="msub rmeta">' +
         '<span class="mmeta">' + meta + '</span>' +
+        (rate ? '<span class="mrate">' + esc(rate) + '</span>' : '') +
         '<button class="maplink rgo" data-map="' + p.id + '" type="button" aria-label="' + esc(p.name) + ' 지도에서 보기">' +
           '<svg class="glyph" aria-hidden="true"><use href="#glyph-map-pin"></use></svg>지도' +
         '</button>' +
@@ -608,7 +637,7 @@
       S.sort = b.dataset.sort;
       renderTabs();
       renderPeek();
-      toast(S.sort === 'reco' ? '성공 매장 먼저 보여드려요' : '가까운 순으로 정렬했어요');
+      toast(S.sort === 'rating' ? '별점 높은 순으로 정렬했어요' : '가까운 순으로 정렬했어요');
     } else if (b.dataset.dist) {
       S.f.dist = Number(b.dataset.dist);
       renderTabs();
@@ -692,7 +721,153 @@
     var nav = $('#shNaver');
     nav.href = naverUrl(p);
     nav.title = originText();
+    var rcN = ratingCount(p);
+    var starEl = $('#shMetaStar'), starDot = $('#shStarDot');
+    if (rcN > 0) {
+      starEl.textContent = '★ ' + fmtAvg(ratingAvg(p)) + ' (' + rcN + ')';
+      starEl.hidden = false; starDot.hidden = false;
+    } else {
+      starEl.hidden = true; starDot.hidden = true;
+    }
+    renderRating(p);
+    renderReviews(p);
   }
+
+  /* ---------- 내 별점 · 한 줄 후기 (v8) — 닉네임 입력 없이 바로 저장 ---------- */
+  function timeAgo(iso){
+    var t = Date.parse(iso);
+    if (!t) return '';
+    var diff = (Date.now() - t) / 1000;
+    if (diff < 0) diff = 0;
+    if (diff < 60) return '방금 전';
+    if (diff < 3600) return Math.floor(diff / 60) + '분 전';
+    if (diff < 86400) return Math.floor(diff / 3600) + '시간 전';
+    if (diff < 86400 * 7) return Math.floor(diff / 86400) + '일 전';
+    var dt = new Date(t);
+    return (dt.getMonth() + 1) + '/' + dt.getDate();
+  }
+  function shortDate(iso){
+    var t = Date.parse(iso);
+    if (!t) return '';
+    var dt = new Date(t);
+    return ('0' + (dt.getMonth() + 1)).slice(-2) + '.' + ('0' + dt.getDate()).slice(-2);
+  }
+  function isAnonName(n){ var s = String(n == null ? '' : n).trim(); return !s || s === '익명'; }
+  function renderRating(p){
+    var rc = ratingCount(p);
+    var avgEl = $('#shRateAvg');
+    avgEl.textContent = rc > 0 ? ('평균 ' + fmtAvg(ratingAvg(p)) + ' · ' + rc + '명') : '첫 별점을 남겨 주세요';
+    avgEl.classList.toggle('none', rc === 0);
+    var mine = S.myRating[String(p.id)] || 0;
+    $$('#shStars .star').forEach(function(b){
+      var sc = Number(b.dataset.score);
+      b.classList.toggle('on', sc <= mine);
+      b.setAttribute('aria-pressed', sc === mine ? 'true' : 'false');
+      b.disabled = !!S.writingRating;
+    });
+    $('#shStars').classList.toggle('busy', !!S.writingRating);
+  }
+  function reviewRowHtml(r){
+    var nick = String(r[0] == null ? '' : r[0]);
+    var mine = !!(r[3] != null && S.myReviewIds[String(r[3])]);
+    var mark = mine ? '<span class="mymark">내 후기</span>' : '';
+    var del = mine ? '<span class="revsep">·</span><button class="revdel" type="button" data-rid="' + esc(r[3]) + '" aria-label="내 후기 삭제">삭제</button>' : '';
+    var head = isAnonName(nick)
+      ? '<b class="anon">익명</b>' + mark + '<span class="revsep">·</span><span>' + esc(shortDate(r[2])) + '</span>' + del
+      : '<b>' + esc(nick) + '</b>' + mark + '<span class="revsep">·</span><span>' + esc(timeAgo(r[2])) + '</span>' + del;
+    return '<div class="revrow"><div class="revhead">' + head + '</div><p class="revtext">' + esc(r[1]) + '</p></div>';
+  }
+  function renderReviews(p){
+    var list = reviewsOf(p);
+    var total = reviewCount(p) || list.length;
+    $('#shRevCount').textContent = total > 0 ? (total + '개') : '';
+    var box = $('#shRevList');
+    if (!list.length) { box.innerHTML = '<div class="revempty">아직 후기가 없어요 · 첫 한 줄 후기를 남겨 주세요</div>'; return; }
+    box.innerHTML = list.map(reviewRowHtml).join('');
+  }
+  function resetCompose(){
+    var ri = $('#shRevInput'); if (ri) ri.value = '';
+    var btn = $('#shRevSubmit'); if (btn) btn.disabled = false;
+  }
+  function submitRating(mid, score){
+    if (S.writingRating) return;
+    var p = BYID.get(mid);
+    if (!p) return;
+    S.writingRating = true;
+    renderRating(p);
+    postJson('api/rating', {merchant_id: mid, score: score, nickname: '익명'}).then(function(j){
+      S.writingRating = false;
+      saveMyRating(mid, j.score || score);
+      if (j.load) applyLoad(j.load);
+      var pp = BYID.get(mid);
+      if (pp && S.sel === mid) renderRating(pp);
+      toast('★ ' + (j.score || score) + '점을 남겼어요');
+    }).catch(function(e){
+      S.writingRating = false;
+      var pp = BYID.get(mid);
+      if (pp && S.sel === mid) renderRating(pp);
+      toast(e.message || '별점을 저장하지 못했어요');
+    });
+  }
+  function submitReview(){
+    var p = S.sel != null ? BYID.get(S.sel) : null;
+    if (!p) return;
+    var inp = $('#shRevInput');
+    var text = String(inp.value || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!text) { toast('후기 내용을 입력해 주세요'); try { inp.focus(); } catch (e) {} return; }
+    if (S.writingReview) return;
+    S.writingReview = true;
+    var btn = $('#shRevSubmit'); btn.disabled = true;
+    var mid = p.id;
+    postJson('api/review', {merchant_id: mid, text: text, nickname: '익명'}).then(function(j){
+      S.writingReview = false; btn.disabled = false;
+      saveMyReviewId(j.review_id);
+      if (j.load) applyLoad(j.load);
+      var pp = BYID.get(mid);
+      if (pp && S.sel === mid) {
+        renderSheet(pp);
+        $('#shRevInput').value = '';
+        var box = $('#shRevList'); if (box) box.scrollTop = 0;
+      }
+      toast('한 줄 후기를 남겼어요');
+    }).catch(function(e){
+      S.writingReview = false; btn.disabled = false;
+      toast(e.message || '후기를 저장하지 못했어요');
+    });
+  }
+  $('#shStars').addEventListener('click', function(e){
+    var b = e.target.closest('.star');
+    if (!b || b.disabled) return;
+    var p = S.sel != null ? BYID.get(S.sel) : null;
+    if (!p) return;
+    submitRating(p.id, Number(b.dataset.score));
+  });
+  $('#shRevSubmit').addEventListener('click', submitReview);
+  $('#shRevInput').addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); submitReview(); } });
+  /* 내 후기 삭제 — 수정 UI 없이 지우고 다시 쓰는 방식 (DELETE api/review, 본인 글만) */
+  function deleteReview(rid){
+    var p = S.sel != null ? BYID.get(S.sel) : null;
+    if (!p || S.deletingReview) return;
+    S.deletingReview = true;
+    postJson('api/review', {review_id: rid}, 'DELETE').then(function(j){
+      S.deletingReview = false;
+      removeMyReviewId(rid);
+      if (j.load) applyLoad(j.load);
+      var pp = BYID.get(p.id);
+      if (pp && S.sel === p.id) renderSheet(pp);
+      toast('후기를 삭제했어요');
+    }).catch(function(e){
+      S.deletingReview = false;
+      toast(e.message || '후기를 삭제하지 못했어요');
+    });
+  }
+  $('#shRevList').addEventListener('click', function(e){
+    var b = e.target.closest('.revdel');
+    if (!b) return;
+    var rid = Number(b.dataset.rid);
+    if (rid) deleteReview(rid);
+  });
+
   function openSheet(id){
     var p = BYID.get(id);
     if (!p) return;
@@ -700,6 +875,7 @@
     S.sel = id;
     hideToast();
     setPeek(false);
+    resetCompose();
     renderSheet(p);
     drawRoute(p);
     $('#sheet').classList.add('open');
@@ -730,6 +906,7 @@
     hideHotRing();
     hideToast();
     clearRoute();
+    resetCompose();
     refreshPins();
     renderPeek();
     // 카드를 닫으면 지도도 원래 보던 화면(캠퍼스 또는 내 위치 기준, z16)으로 되돌린다
@@ -746,21 +923,78 @@
     shImgEl.src = IMG_DIR + 'default.jpg';
   });
 
-  /* ---------- 판정 저장: POST /api/verify (g 성공 / r 거절) ---------- */
+  /* ---------- 익명 기기 키 · 내 별점 저장 (닉네임 입력 없음) ---------- */
+  var guestNickCache = '';
   function guestNick(){
+    if (guestNickCache) return guestNickCache;
     var n = '';
     try { n = localStorage.getItem(NICK_KEY) || ''; } catch (e) { n = ''; }
     n = n.replace(/\s+/g, ' ').trim().slice(0, 20);
-    if (!n) {
-      n = '게스트-' + Math.random().toString(36).slice(2, 6);
-      try { localStorage.setItem(NICK_KEY, n); } catch (e) {}
-    }
+    if (!n) n = '게스트-' + Math.random().toString(36).slice(2, 6);
+    guestNickCache = n;
     return n;
   }
-  function postJson(path, body){
+  /* 기기 고유키 — smm_anon_id 를 한 번만 만들고 X-User 로 보낸다.
+     본인 별점 수정(upsert)이 닉네임 없이도 기기 단위로 이어진다. */
+  function deviceUid(){
+    var u = '';
+    try { u = localStorage.getItem(UID_KEY) || ''; } catch (e) { u = ''; }
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(u)) {
+      try {
+        u = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
+      } catch (e) { u = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12); }
+      try { localStorage.setItem(UID_KEY, u); } catch (e) {}
+    }
+    return u;
+  }
+  function loadMyRating(){
+    try {
+      var o = JSON.parse(localStorage.getItem(MYRATE_KEY) || '{}');
+      if (o && typeof o === 'object') {
+        Object.keys(o).forEach(function(k){
+          var n = Number(o[k]);
+          if (Number.isInteger(n) && n >= 1 && n <= 5) S.myRating[String(k)] = n;
+        });
+      }
+    } catch (e) {}
+  }
+  function saveMyRating(mid, score){
+    var n = Number(score);
+    if (!(Number.isInteger(n) && n >= 1 && n <= 5)) return;
+    S.myRating[String(mid)] = n;
+    try { localStorage.setItem(MYRATE_KEY, JSON.stringify(S.myRating)); } catch (e) {}
+  }
+  function loadMyReviewIds(){
+    try {
+      var a = JSON.parse(localStorage.getItem(MYREV_KEY) || '[]');
+      if (Array.isArray(a)) a.forEach(function(x){ var n = Number(x); if (Number.isInteger(n) && n > 0) S.myReviewIds[String(n)] = 1; });
+    } catch (e) {}
+  }
+  function saveMyReviewId(id){
+    var n = Number(id);
+    if (!(Number.isInteger(n) && n > 0)) return;
+    S.myReviewIds[String(n)] = 1;
+    try {
+      var a = JSON.parse(localStorage.getItem(MYREV_KEY) || '[]');
+      if (!Array.isArray(a)) a = [];
+      if (a.indexOf(n) < 0) a.push(n);
+      localStorage.setItem(MYREV_KEY, JSON.stringify(a.slice(-200)));
+    } catch (e) {}
+  }
+  function removeMyReviewId(id){
+    var n = Number(id);
+    delete S.myReviewIds[String(n)];
+    try {
+      var a = JSON.parse(localStorage.getItem(MYREV_KEY) || '[]');
+      if (!Array.isArray(a)) a = [];
+      a = a.filter(function(x){ return Number(x) !== n; });
+      localStorage.setItem(MYREV_KEY, JSON.stringify(a));
+    } catch (e) {}
+  }
+  function postJson(path, body, method){
     return fetch(path, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
+      method: method || 'POST',
+      headers: {'Content-Type': 'application/json', 'X-User': deviceUid()},
       body: JSON.stringify(body)
     }).then(function(r){
       return r.json().catch(function(){ return null; }).then(function(j){

@@ -10,19 +10,22 @@ Neon Postgres에 쌓이고, 모두의 화면에 15초 이내(또는 화면을 �
 
 ## 구조
 
-> **v2 실데이터 프리뷰 (`feat/map-v2-preview` 브랜치)** — 이 브랜치의 `public/index.html`은 지도 v2 UI(2줄 106px 헤더, Apple 팔레트 벡터 지도, halo 라벨 핀, 우하단 원형 버튼 스택 `🎲`·나침반·내 위치, 간결 시트)를 실 `/api/load`에 연결한 판이다. `public/assets/`(MapLibre GL JS 4.7.1, `ofm_style_roads.json`, `app.js`)를 함께 배포한다. 기본 반경 500m(300m 토글), 대표 메뉴·영업시간은 DB에 없어 `미등록`으로 표시, 판정 버튼 중 `됨`/`안 됨`만 `POST /api/verify`(g/r)로 저장(+되돌리기)한다. `main`은 이 브랜치를 합치기 전까지 이전 단일 파일 앱 그대로다.
+> **v2 실데이터 프리뷰 (`feat/map-v2-preview` 브랜치)** — 이 브랜치의 `public/index.html`은 지도 v2 UI(2줄 106px 헤더, Apple 팔레트 벡터 지도, halo 라벨 핀, 우하단 원형 버튼 스택 `🎲`·내 위치, 간결 시트)를 실 `/api/load`에 연결한 판이다. `public/assets/`(MapLibre GL JS 4.7.1, `ofm_style_roads.json`, `app.js`)를 함께 배포한다. 기본 반경 500m(300m 토글), 대표 메뉴·영업시간은 DB에 없어 `미등록`으로 표시, 판정 버튼 중 `됨`/`안 됨`만 `POST /api/verify`(g/r)로 저장(+되돌리기)한다. **v8**: 시트에 **별점(1~5) + 한 줄 후기** 추가 — 닉네임 입력 없이 바로 저장(익명 `'익명'`, 기기키 `smm_anon_id` → `X-User`), 내 별점·내 후기(`smm_my_ratings`·`smm_my_review_ids`)는 같은 기기에서 유지, 내 후기만 `삭제` 가능. 목록 정렬은 `거리순`/`별점순`(별점 있는 매장 먼저 → 평균 높은 순 → 후기 많은 순 → 별점 인원 많은 순 → 가까운 순). `main`은 이 브랜치를 합치기 전까지 이전 단일 파일 앱 그대로다.
 
-- `public/index.html` — 프론트엔드 한 파일 (HTML/CSS/JS). `localStorage`에 닉네임(`sesac_meal_nick`)·기기 고유키(`sesac_meal_uid`)·찜(`sesac_meal_favs`)·가봤어요(`sesac_meal_visited`) 보관. (v2 프리뷰 브랜치에서는 `public/assets/app.js`로 분리)
+- `public/index.html` — 프론트엔드 한 파일 (HTML/CSS/JS). `localStorage`에 닉네임(`sesac_meal_nick`)·기기 고유키(`sesac_meal_uid`)·찜(`sesac_meal_favs`)·가봤어요(`sesac_meal_visited`) 보관. (v2 프리뷰 브랜치에서는 `public/assets/app.js`로 분리 — v2는 `smm_anon_id`·`smm_my_ratings`·`smm_my_review_ids` 추가 사용)
 - `public/images/categories/*.jpg` — 랜덤 뽑기 결과 카드용 카테고리 대표 음식 이미지 7장(720×405, 한식/중식/일식/양식/분식·간편식/치킨·피자 + 기본 fallback). 실제 매장 음식 사진이 아니며 화면에 `대표 이미지` 배지와 안내 문구를 함께 표시한다.
-- `api/*.js` — Vercel Node 서버리스 함수 (총 11개, Hobby 플랜 한도 12개 이내)
-  - `GET  /api/load[?v=<버전>]` — 전체 스냅샷. 버전이 그대로면 `{v, same:true}`만 (폴링 트래픽 절약)
+- `api/*.js` — Vercel Node 서버리스 함수 (총 12개, Hobby 플랜 한도 12개 꽉 참 — 새 함수를 늘리지 않는다)
+  - `GET  /api/load[?v=<버전>]` — 전체 스냅샷. 버전이 그대로면 `{v, same:true}`만 (폴링 트래픽 절약). `dyn`에 가산 키 `rt`=`[평균, 인원]`·`rc`=후기 수, `rv` 4번째 값으로 리뷰 id 포함(기존 앱은 무시)
   - `GET  /api/me` — 내가 👍 누른 매장 (`X-User` 헤더)
   - `POST /api/verify` · `POST /api/verify/undo` · `POST /api/verify/delete`
-  - `POST /api/review` · `POST /api/thumb`
+  - `POST /api/rating` — 1~5 별점 upsert (`merchant_id, score, nickname?` → `{ok, score, avg, count, load}`). 기기 키는 `X-User`(v2의 `smm_anon_id`) 또는 본문 `client_id`, 없으면 `n:익명`
+  - `POST /api/review` · `DELETE /api/review` — 후기 추가(닉네임 없으면 `'익명'`, `{ok, review_id, load}`) / 본인 후기 삭제(`{review_id}` → `user_key` 일치할 때만, 아니면 403·없으면 404). 같은 파일에서 처리해 함수 수 유지
+  - `POST /api/thumb` (v2 UI에서는 안 씀)
   - `POST /api/merchants` · `POST /api/merchant/edit`
   - `POST /api/event` — 행동 로그 1건(또는 최대 20건 배열)을 `events` 테이블에 저장. `event_name` 화이트리스트 + 길이 제한
   - `GET  /api/stats?key=<STATS_KEY>` — 관리자 전용 통계 리포트 (기본 HTML, `?format=json` 이면 JSON). 키는 `STATS_KEY` 환경변수(미설정 시 기본값)로만 확인하고 프론트엔드에는 넣지 않는다
 - `lib/db.js` — Neon Postgres 스키마·시드·스냅샷 빌드. 쓰기는 트랜잭션 + `meta.version` 증가.
+  - `ratings` 테이블 (v8 가산 전용) — `(merchant_id, user_key)` 기본키, `score SMALLINT CHECK (1..5)`, `nickname`, `created_at`, `updated_at`. `CREATE TABLE IF NOT EXISTS`라 기존 테이블·`main`에 영향 없음
   - `events` 테이블 — `page_view`, `filter_change`, `search`, `random_open`, `random_reroll`, `merchant_open`, `map_click`, `fav_toggle`, `visited_toggle`, `top5_open` 을 익명 기기키(`user_key`)·세션키(`session_id`)와 함께 기록 (앱 데이터 변경이 아니므로 `meta.version` 은 올리지 않음)
   - `/api/stats` 집계 — KST 시간대별 분포·점심 피크(11~13시) 비중, 기능별 사용량, 랜덤→지도 클릭 전환율, 평균 다시 뽑기 횟수, 765곳 검증 현황, 최근 30일 DAU/이벤트 추이, 좋아요/지도 클릭 TOP 10
 - `lib/seed.json` — 초기 765곳 (Pickle 미니앱 `seed.py`에서 추출)

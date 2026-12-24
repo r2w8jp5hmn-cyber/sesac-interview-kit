@@ -173,6 +173,7 @@ a{color:inherit;}
 .msub{margin-top:1px;font-size:13px;color:var(--label-2);display:flex;align-items:center;gap:6px;line-height:1.5;min-width:0;}
 .mmeta{display:flex;align-items:center;gap:6px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;font-weight:400;}
 .mmeta .sep{opacity:.6;}
+.mrate{flex:none;font-size:12px;font-weight:700;line-height:1.5;letter-spacing:-0.01em;color:#D97706;white-space:nowrap;}
 .maplink{appearance:none;-webkit-appearance:none;border:none;display:inline-flex;align-items:center;gap:3px;height:44px;margin:-12px -6px -12px -4px;padding:0 6px;border-radius:0;background:transparent;color:var(--label);font-size:13px;font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;white-space:nowrap;flex:none;transition:opacity .12s;}
 .maplink:active{opacity:.5;}
 .maplink .glyph{width:14px;height:14px;}
@@ -181,7 +182,7 @@ a{color:inherit;}
 /* ===== bottom sheet (live .sheet-panel / .dstat / .dname / .btn tokens) ===== */
 .scrim{position:absolute;inset:0;background:var(--scrim);z-index:700;opacity:0;pointer-events:none;transition:opacity .2s;}
 .scrim.open{opacity:1;pointer-events:auto;}
-.sheet{position:absolute;left:0;right:0;bottom:0;z-index:800;background:var(--sheet-bg);border-radius:18px 18px 0 0;padding:0 18px calc(12px + env(safe-area-inset-bottom));transform:translateY(106%);transition:transform .26s cubic-bezier(.22,1,.36,1);}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:800;background:var(--sheet-bg);border-radius:18px 18px 0 0;padding:0 18px calc(12px + env(safe-area-inset-bottom));transform:translateY(106%);transition:transform .26s cubic-bezier(.22,1,.36,1);max-height:calc(100dvh - 24px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}
 .sheet.open{transform:translateY(0);}
 .grab{width:36px;height:4px;border-radius:999px;background:var(--fill-2);margin:8px auto 2px;}
 .sh-top{display:flex;align-items:flex-start;gap:10px;padding-top:0;}
@@ -202,6 +203,8 @@ a{color:inherit;}
 .sh-meta .mdot{flex:none;opacity:.6;}
 .sh-walk-link{flex:none;color:#111;font-size:12.5px;font-weight:600;line-height:1.5;letter-spacing:-0.01em;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px;white-space:nowrap;}
 .sh-walk-link:active{opacity:.5;}
+/* 메타 한 줄 안의 별점 요약(★ 4.5 (3)) — 별점이 있을 때만 보인다 */
+.sh-starmeta{flex:none;font-size:13px;font-weight:700;line-height:1.5;letter-spacing:-0.01em;color:#D97706;white-space:nowrap;}
 .sh-close{appearance:none;-webkit-appearance:none;width:44px;height:44px;border:none;border-radius:999px;background:var(--fill);color:var(--label-2);display:grid;place-items:center;flex:none;font-size:13px;line-height:1;margin:-8px -8px 0 0;}
 .sh-grid{display:grid;gap:6px;margin-top:10px;}
 .sh-card{background:var(--sheet-card);border-radius:12px;padding:6px 14px 7px;}
@@ -225,6 +228,34 @@ a{color:inherit;}
 .vb.r{background:rgb(var(--c-r-bg));color:rgb(var(--c-r-ink));}
 .vb.c{background:var(--cta-soft);color:var(--cta-soft-fg);}
 .sh-micro{margin:6px 2px 0;font-size:11.5px;color:var(--label-3);line-height:1.5;text-align:center;word-break:keep-all;}
+
+/* ===== 내 별점 · 한 줄 후기 (v8) — 시트 안의 흰 카드, 기존 시트와 같은 플랫 스타일 ===== */
+.sh-k .sh-kr{margin-left:auto;font-size:12.5px;font-weight:600;letter-spacing:-0.01em;color:var(--label-2);white-space:nowrap;}
+.sh-k .sh-kr.none{color:var(--label-3);font-weight:500;}
+.stars{display:flex;align-items:center;gap:2px;margin:0 0 0 -8px;}
+.star{appearance:none;-webkit-appearance:none;border:none;background:transparent;width:42px;height:40px;padding:0;display:grid;place-items:center;font-size:26px;line-height:1;color:#D1D5DB;transition:color .12s ease-out,transform .12s ease-out;}
+.star.on{color:#D97706;}
+.star:active{transform:scale(.88);}
+.star:disabled{opacity:.55;}
+.sh-field{flex:1;min-width:0;height:36px;padding:0 11px;border:none;border-radius:9px;background:var(--fill);font-size:13.5px;outline:none;appearance:none;-webkit-appearance:none;}
+.sh-field::placeholder{color:var(--label-3);}
+.sh-field:focus{box-shadow:0 0 0 2px var(--focus-ring);}
+.sh-minibtn{appearance:none;-webkit-appearance:none;flex:none;height:36px;padding:0 14px;border:none;border-radius:9px;background:var(--cta);color:var(--cta-fg);font-size:13px;font-weight:600;letter-spacing:0;}
+.sh-minibtn:active{opacity:.85;}
+.sh-minibtn:disabled{opacity:.45;}
+.revform{display:flex;align-items:center;gap:6px;margin:2px 0 0;}
+.revlist{margin-top:2px;max-height:128px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}
+.revrow{padding:8px 0 7px;border-top:1px solid var(--row-line);}
+.revrow:first-child{border-top:none;}
+.revhead{display:flex;align-items:center;gap:5px;font-size:12px;line-height:1.5;color:var(--label-3);}
+.revhead b{font-size:12.5px;font-weight:700;color:var(--label);}
+.revhead b.anon{font-weight:600;color:var(--label-2);}
+.revsep{opacity:.6;}
+.mymark{flex:none;font-size:10.5px;font-weight:700;line-height:1.45;letter-spacing:-0.01em;color:rgb(var(--c-g-ink));background:rgb(var(--c-g-bg));padding:1px 6px;border-radius:999px;}
+.revdel{appearance:none;-webkit-appearance:none;border:none;background:transparent;padding:4px 4px;margin:-4px -4px -4px -2px;font-size:12px;font-weight:600;line-height:1.5;color:var(--label-2);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px;}
+.revdel:active{opacity:.5;}
+.revtext{margin:1px 0 0;font-size:13.5px;line-height:1.5;color:var(--label);overflow-wrap:anywhere;}
+.revempty{margin:5px 0 1px;font-size:12.5px;line-height:1.5;color:var(--label-3);}
 
 /* ===== boot overlay (실데이터 /api/load 로딩·실패) ===== */
 .boot{position:absolute;inset:0;z-index:1200;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:28px;text-align:center;font-size:14px;line-height:1.6;color:var(--label-2);}
@@ -310,7 +341,7 @@ a{color:inherit;}
       <div class="peekctl" id="peekCtl">
         <div class="seg" id="sortSeg" role="group" aria-label="정렬">
           <button class="tbtn" data-sort="dist" type="button" aria-pressed="true">거리순</button>
-          <button class="tbtn" data-sort="reco" type="button" aria-pressed="false">추천순</button>
+          <button class="tbtn" data-sort="rating" type="button" aria-pressed="false">별점순</button>
         </div>
         <div class="seg" id="radiusSeg" role="group" aria-label="거리 반경">
           <button class="tbtn" data-dist="300" type="button" aria-pressed="false">300m</button>
@@ -340,7 +371,7 @@ a{color:inherit;}
       <button class="sh-close" id="shClose" type="button" aria-label="닫기">✕</button>
     </div>
     <div class="sh-meta" id="shMeta">
-      <span class="mtxt" id="shMetaTxt">-</span><span class="mdot" aria-hidden="true">·</span><a class="sh-walk-link" id="shNaver" href="#" target="_blank" rel="noopener" aria-label="네이버 지도로 도보 길찾기">길찾기 ↗</a>
+      <span class="mtxt" id="shMetaTxt">-</span><span class="mdot" id="shStarDot" aria-hidden="true" hidden>·</span><span class="sh-starmeta" id="shMetaStar" hidden>★ 4.5 (3)</span><span class="mdot" aria-hidden="true">·</span><a class="sh-walk-link" id="shNaver" href="#" target="_blank" rel="noopener" aria-label="네이버 지도로 도보 길찾기">길찾기 ↗</a>
     </div>
     <div class="sh-grid">
       <div class="sh-card">
@@ -350,6 +381,24 @@ a{color:inherit;}
       <div class="sh-card">
         <div class="sh-k">영업시간</div>
         <div class="sh-hours"><span class="sh-hrs unreg" id="shHoursText">미등록</span></div>
+      </div>
+      <div class="sh-card" id="shRateCard">
+        <div class="sh-k"><span>내 별점</span><span class="sh-kr none" id="shRateAvg">첫 별점을 남겨 주세요</span></div>
+        <div class="stars" id="shStars" role="group" aria-label="내 별점">
+          <button class="star" type="button" data-score="1" aria-label="별점 1점" aria-pressed="false">★</button>
+          <button class="star" type="button" data-score="2" aria-label="별점 2점" aria-pressed="false">★</button>
+          <button class="star" type="button" data-score="3" aria-label="별점 3점" aria-pressed="false">★</button>
+          <button class="star" type="button" data-score="4" aria-label="별점 4점" aria-pressed="false">★</button>
+          <button class="star" type="button" data-score="5" aria-label="별점 5점" aria-pressed="false">★</button>
+        </div>
+      </div>
+      <div class="sh-card" id="shRevCard">
+        <div class="sh-k"><span>한 줄 후기</span><span class="sh-kr" id="shRevCount"></span></div>
+        <div class="revform">
+          <input class="sh-field" id="shRevInput" type="text" maxlength="120" placeholder="한 줄 후기 남기기" autocomplete="off" enterkeyhint="done" aria-label="한 줄 후기">
+          <button class="sh-minibtn" id="shRevSubmit" type="button">등록</button>
+        </div>
+        <div class="revlist" id="shRevList"></div>
       </div>
     </div>
     <div class="sh-verdict">
