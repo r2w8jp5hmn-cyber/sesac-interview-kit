@@ -102,13 +102,11 @@ a{color:inherit;}
 .catrow .tbtn[aria-pressed="true"]{color:var(--label);font-weight:800;}
 .catrow .tbtn[aria-pressed="true"]::after{content:"";position:absolute;left:0;right:0;bottom:5px;height:2px;border-radius:1px;background:var(--label);}
 
-/* ===== map chrome — IMG_3424 식 원형 화이트 버튼(나침반 + 내 위치), ＋/－ 제거 ===== */
+/* ===== map chrome — 원형 화이트 버튼 2개 스택(랜덤 + 내 위치) ===== */
 .mapctl{position:absolute;right:12px;bottom:calc(var(--peek-h) + 14px);z-index:430;display:flex;flex-direction:column;align-items:center;gap:8px;transition:opacity .15s;}
 .mapctl button{appearance:none;-webkit-appearance:none;width:40px;height:40px;padding:0;border-radius:999px;background:#FFFFFF;border:1px solid rgba(0,0,0,.08);box-shadow:0 1px 4px rgba(0,0,0,.10);color:#1A1A1A;display:grid;place-items:center;line-height:1;transition:background-color .12s,border-color .12s,color .12s,transform .12s;}
 .mapctl button:active{transform:scale(.96);}
 .mapctl button svg{display:block;flex:none;}
-.mapctl button.compass svg.cdial{width:34px;height:34px;transform-origin:50% 50%;transition:transform .12s linear;}
-.mapctl button.compass .cdial text{font-family:var(--sans);}
 .mapctl button.rnd svg{width:22px;height:22px;}
 .mapctl button.gps svg{width:22px;height:22px;}
 /* GPS 켜짐: 흰 버튼 유지, 크로스헤어 선만 파란색 */
@@ -295,21 +293,6 @@ a{color:inherit;}
         <circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none"/>
         <circle cx="8.2" cy="15.8" r="1.25" fill="currentColor" stroke="none"/>
         <circle cx="15.8" cy="15.8" r="1.25" fill="currentColor" stroke="none"/>
-      </svg>
-    </button>
-    <button id="compassBtn" class="compass" type="button" aria-label="지도 방향 북쪽으로 초기화" title="북쪽으로 정렬">
-      <svg class="cdial" viewBox="0 0 40 40" aria-hidden="true">
-        <g stroke-linecap="round" stroke-width="1.7">
-          <line x1="20" y1="3.4" x2="20" y2="6.6" stroke="#C9CDD3" transform="rotate(45 20 20)"/>
-          <line x1="20" y1="3.4" x2="20" y2="6.6" stroke="#C9CDD3" transform="rotate(135 20 20)"/>
-          <line x1="20" y1="3.4" x2="20" y2="6.6" stroke="#C9CDD3" transform="rotate(225 20 20)"/>
-          <line x1="20" y1="3.4" x2="20" y2="6.6" stroke="#C9CDD3" transform="rotate(315 20 20)"/>
-          <line x1="20" y1="3.4" x2="20" y2="6.6" stroke="#1A1A1A" transform="rotate(90 20 20)"/>
-          <line x1="20" y1="3.4" x2="20" y2="6.6" stroke="#1A1A1A" transform="rotate(180 20 20)"/>
-          <line x1="20" y1="3.4" x2="20" y2="6.6" stroke="#1A1A1A" transform="rotate(270 20 20)"/>
-        </g>
-        <text x="20" y="10.4" text-anchor="middle" font-size="8.2" font-weight="800" fill="#1A1A1A">N</text>
-        <path d="M20 12.6 L25.9 26.4 L20 22.9 L14.1 26.4 Z" fill="#FF3B30"/>
       </svg>
     </button>
     <button id="gpsBtn" class="gps" type="button" aria-label="내 위치 기준으로 보기" aria-pressed="false" title="내 위치 기준으로 보기">

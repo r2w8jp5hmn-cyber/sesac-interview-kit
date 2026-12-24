@@ -162,8 +162,6 @@
     map.on('zoomend', function(){ zoomClass(); });
     map.on('idle', function(){ window.__mapIdle = true; window.__mapIdleSeq += 1; });
     map.on('error', function(e){ console.error('map error: ' + (e && e.error ? e.error.message : e)); });
-    map.on('rotate', syncCompass);
-    map.on('rotateend', syncCompass);
     map.on('load', boot);
   }
 
@@ -806,16 +804,6 @@
     });
   });
 
-  /* ---------- map controls: 나침반(실시간 방위 표시 + 탭하면 북쪽 정렬) ---------- */
-  var compassDial = document.querySelector('#compassBtn .cdial');
-  function syncCompass(){
-    var b = map && map.getBearing ? map.getBearing() : 0;
-    if (compassDial) compassDial.style.transform = 'rotate(' + (-b) + 'deg)';
-  }
-  $('#compassBtn').addEventListener('click', function(){
-    if (map) map.easeTo({bearing: 0, pitch: 0, duration: 300});
-  });
-
   /* ---------- GPS (내 위치 기준) ---------- */
   function flyToGPSPoint(lat, lon, z){
     var p = lngLatToWorld(lon, lat, z);
@@ -973,7 +961,6 @@
     syncChrome();
     centerOnCampus(16);
     zoomClass();
-    syncCompass();
     window.__mealLoaded = true;
     hideBoot();
     if (document.fonts && document.fonts.ready) {
