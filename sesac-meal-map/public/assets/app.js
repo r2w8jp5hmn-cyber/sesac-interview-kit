@@ -345,11 +345,14 @@
      · v6: 네이티브 충돌 회피 + 4방향 자동 회피(text-allow-overlap:false, text-ignore-placement:false, text-padding:0,
        text-optional:true, text-variable-anchor:['top','bottom','left','right'], text-radial-offset:0.55, text-max-width:7.5,
        text-justify:'auto') — GPU가 아래→위→왼쪽→오른쪽 순으로 자리를 찾고, 4방향 모두 겹치면 그 라벨만 숨긴다(겹치는 글자 0)
-     · symbol-sort-key 는 작을수록 배치 우선: 랜덤 강조(-1000) → 선택(-500) → 🟢 0 → 🔵 100 → 🟡 200 → 🔴 300 + 거리(m)*0.1
+     · symbol-sort-key 는 작을수록 배치 우선: 랜덤 강조(-1000) → 선택(-500) → 🟢 → 🔵 → 🟡 → 🔴 (등급 안에서 별점 있는 매장 먼저, 그다음 가까운 순)
+     · v11: 별점 있는 매장(ratingCount>0)은 둘째 줄 카테고리 옆에 `한식 · ★ 5.0` 처럼 딥 앰버로 바로 표시
      · '외 N곳' 클러스터·HTML 마커·실측 충돌회피는 v4에서 전부 제거 */
   var STORE_SRC = 'stores-src', CAMPUS_SRC = 'campus-src';
   /* v10 Cool Gray 지도: 저채도 매트 점 + 짙은 먹색 계열 매장명(상태별 고유 색은 점이 맡고 글자는 또렷하게) */
   var SUB_INK = '#5D6470';
+  /* v11 별점 라벨: 차분한 딥 앰버(원색 금지) — 카테고리 회색(SUB_INK)과 이어 붙는다 */
+  var RATING_INK = '#A16207';
   function dotColorExpr(){
     return ['match', ['get', 'status'],
       'g', 'rgba(72,121,96,0.82)', 'b', 'rgba(64,98,140,0.80)',
@@ -368,24 +371,35 @@
   }
 
   /* v6: MapLibre symbol-sort-key 는 작을수록 먼저 배치된다(우선권).
-     랜덤 강조(-1000) → 선택(-500) → 🟢 0 → 🔵 100 → 🟡 200 → 🔴 300 + 거리(m)*0.1 (가까운 매장이 항상 먼저)
-     거리 항은 최대 50(500m)이라 등급 경계(100 간격)를 절대 넘지 않는다 */
+     랜덤 강조(-1000) → 선택(-500) → 🟢 0~90 → 🔵 100~190 → 🟡 200~290 → 🔴 300~390
+     · v11: 같은 등급 안에서는 별점 있는 매장(ratingCount>0) 먼저 → 그 안에서 가까운 순
+       별점 있음 = 등급 + 거리(m)*0.08 (0~40), 별점 없음 = 등급 + 50 + 거리(m)*0.08 (50~90)
+     거리 항은 최대 40(500m)이라 등급 경계(100 간격)를 절대 넘지 않는다 */
   function rankOf(p){
     if (p.id === S.hot) return -1000;                     /* 랜덤 뽑기 강조 핀 최우선 */
     if (p.id === S.sel) return -500;                      /* 탭해서 선택한 매장 차순위 */
     var st = STATUS_RANK[p.status] == null ? 9 : STATUS_RANK[p.status];
-    return st * 100 + distOf(p) * 0.1;                    /* 🟢 검증 → 🔵 제로페이 → 🟡 가맹점 → 🔴 거절, 같은 등급은 가까운 순 */
+    var rated = ratingCount(p) > 0;
+    var d = Math.min(distOf(p), 500) * 0.08;              /* 0~40 */
+    return st * 100 + (rated ? 0 : 50) + d;               /* 🟢 검증 → 🔵 제로페이 → 🟡 가맹점 → 🔴 거절, 등급 안은 별점 우선 → 가까운 순 */
   }
   function storesGeoJSON(){
     var feats = [];
     PLACES.forEach(function(p){
       if (!pass(p)) return;
+      var rc = ratingCount(p);
+      var rated = rc > 0;
       feats.push({
         type: 'Feature',
         id: p.id,
         geometry: {type: 'Point', coordinates: [p.lon, p.lat]},
         properties: {
           id: p.id, name: p.short, catShort: p.cshort, status: p.status,
+          /* v11 별점 라벨 — /api/load dyn.rt=[평균, 인원] 기반. 별점 없으면 빈 문자열(기존과 동일) */
+          ratingAvg: rated ? Math.round(ratingAvg(p) * 10) / 10 : 0,
+          ratingCount: rc,
+          ratingText: rated ? '★ ' + fmtAvg(ratingAvg(p)) : '',
+          ratingSep: (rated && p.cshort) ? ' · ' : '',
           rank: rankOf(p),
           hot: p.id === S.hot ? 1 : 0,
           sel: p.id === S.sel ? 1 : 0
@@ -438,10 +452,15 @@
         layout: {
           'symbol-sort-key': ['get', 'rank'],
           'symbol-placement': 'point',
+          /* v11: 둘째 줄 = 카테고리(회색) + (별점 있을 때만) ` · `(회색) + `★ 5.0`(딥 앰버).
+             별점 없는 매장은 ratingSep·ratingText 가 '' 라 기존과 완전히 같은 두 줄(매장명/카테고리)로 그린다.
+             카테고리가 비어 있으면 ratingSep 도 '' → `★ 5.0` 단독 표시 */
           'text-field': ['format',
             ['get', 'name'], {'font-scale': 1, 'text-font': ['literal', ['Noto Sans Bold']]},
             '\n', {},
-            ['get', 'catShort'], {'font-scale': 0.86, 'text-font': ['literal', ['Noto Sans Regular']], 'text-color': SUB_INK}],
+            ['get', 'catShort'], {'font-scale': 0.86, 'text-font': ['literal', ['Noto Sans Regular']], 'text-color': SUB_INK},
+            ['get', 'ratingSep'], {'font-scale': 0.86, 'text-font': ['literal', ['Noto Sans Regular']], 'text-color': SUB_INK},
+            ['get', 'ratingText'], {'font-scale': 0.86, 'text-font': ['literal', ['Noto Sans Bold']], 'text-color': RATING_INK}],
           'text-font': ['Noto Sans Regular'],
           /* v10 줌 비례 매장명: z14.2 11.5 → z16 13 → z17 14.5 → z18 16px (hot/sel 은 그 위 상대 크기 유지, 카테고리 보조 0.86배 비례) */
           'text-size': zoomRamp(
