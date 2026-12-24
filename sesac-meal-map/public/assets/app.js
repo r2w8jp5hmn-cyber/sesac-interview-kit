@@ -30,6 +30,8 @@
 
   var mapEl = document.getElementById('map');
   var appEl = document.getElementById('app');
+  /* 데스크톱(>= 900px)에서는 부팅 전부터 좌측 목록 패널을 열린 상태로 그려 둔다(부트 오버레이 아래) */
+  if (window.matchMedia && window.matchMedia('(min-width: 900px)').matches) appEl.classList.add('side-open');
 
   var CAMPUS = null, CATS = [], PLACES = [], BYID = new Map();
   var REAL_INFO = null;                  /* assets/real_info_25.json — 실 DB merchant_id 키, 정적 조회 맵 */
@@ -40,7 +42,7 @@
     f: {dist:500, cat:null, q:'', qRaw:''},     /* 기본 반경 500m (점심 1시간 기준) */
     show: {g:true, b:true, y:false, r:false},   /* 실서비스 기본 노출: 🟢·🔵 */
     sort: 'dist',
-    sel: null, hot: null, peek: false,
+    sel: null, hot: null, peek: false, side: 'list',
     gps: null, v: null, writing: false,
     myRating: {}, myReviewIds: {}, writingRating: false, writingReview: false, deletingReview: false
   };
@@ -94,7 +96,7 @@
   function hdrBottomPx(){ return Math.round($('.hdr').getBoundingClientRect().bottom - appRect().top); }
   function peekTopPx(){ return Math.round($('#peek').getBoundingClientRect().top - appRect().top); }
   function bandTop(){ return appEl.classList.contains('sheet-open') ? 14 : hdrBottomPx() + 8; }
-  function bandBottom(){ return appEl.classList.contains('sheet-open') ? mapEl.clientHeight - 14 : peekTopPx() - 6; }
+  function bandBottom(){ return isDesktop() ? mapEl.clientHeight - 16 : (appEl.classList.contains('sheet-open') ? mapEl.clientHeight - 14 : peekTopPx() - 6); }
   function bandCenterY(){ return (bandTop() + bandBottom()) / 2; }
   function syncChrome(){
     var ar = appRect();
@@ -102,6 +104,138 @@
     var ph = $('#peek').getBoundingClientRect().height;
     document.documentElement.style.setProperty('--hdr-b', Math.round(hb) + 'px');
     document.documentElement.style.setProperty('--peek-h', Math.round(ph) + 'px');
+  }
+
+  /* =====================================================================
+     데스크톱(>= 900px) 좌측 분할 패널 — 목록(#peek)/상세(#sheet) + 지도 패딩
+     · 지도는 항상 전체 화면(full-bleed) 캔버스 그대로 두고,
+       왼쪽 패널이 덮는 만큼 map.easeTo({padding:{left}}) 만 움직인다
+       → 캔버스 리사이즈·타일 재렌더 없이 60fps 로 부드럽게 따라온다
+     · S.side: 'list'(목록) | 'detail'(상세) | 'hidden'(전체 지도)
+     ===================================================================== */
+  var DESKTOP_MQ = '(min-width: 900px)';
+  function isDesktop(){ return !!(window.matchMedia && window.matchMedia(DESKTOP_MQ).matches); }
+  function prefersReducedMotion(){ return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  /* cubic-bezier(0.22, 1, 0.36, 1) — 패널 슬라이드와 같은 곡선으로 지도 패딩을 움직인다 */
+  function cubicBezier(x1, y1, x2, y2){
+    function A(a, b){ return 1 - 3 * b + 3 * a; }
+    function B(a, b){ return 3 * b - 6 * a; }
+    function C(a){ return 3 * a; }
+    function calc(t, a, b){ return ((A(a, b) * t + B(a, b)) * t + C(a)) * t; }
+    function slope(t, a, b){ return 3 * A(a, b) * t * t + 2 * B(a, b) * t + C(a); }
+    return function(x){
+      if (x <= 0) return 0;
+      if (x >= 1) return 1;
+      var t = x;
+      for (var i = 0; i < 6; i++) {
+        var cx = calc(t, x1, x2) - x;
+        if (Math.abs(cx) < 1e-4) break;
+        var d = slope(t, x1, x2);
+        if (Math.abs(d) < 1e-6) break;
+        t -= cx / d;
+      }
+      return calc(t, y1, y2);
+    };
+  }
+  var SIDE_EASE = cubicBezier(0.22, 1, 0.36, 1);
+  function panelWidthPx(){
+    var w = peekEl ? peekEl.offsetWidth : 0;
+    if (!w) w = Math.min(400, Math.max(340, Math.round(window.innerWidth * 0.30)));
+    return w;
+  }
+  function mapPadLeft(){
+    if (!isDesktop()) return 0;
+    return (S.side === 'list' || S.side === 'detail') ? panelWidthPx() : 0;
+  }
+  function hdrClearPx(){
+    if (!isDesktop()) return 0;
+    return Math.max(0, Math.round($('.hdr').getBoundingClientRect().bottom - appRect().top) + 10);
+  }
+  function desktopPad(){ return {top: hdrClearPx(), bottom: 0, left: mapPadLeft(), right: 0}; }
+  function setMapPadding(animate){
+    if (!map || !isDesktop()) return;
+    var pad = desktopPad(), cur = map.getPadding();
+    if (cur && Math.abs(cur.top - pad.top) < 0.5 && Math.abs(cur.left - pad.left) < 0.5 && Math.abs(cur.bottom - pad.bottom) < 0.5 && Math.abs(cur.right - pad.right) < 0.5) return;
+    if (animate && !prefersReducedMotion()) map.easeTo({padding: pad, duration: 320, easing: SIDE_EASE, essential: true});
+    else map.setPadding(pad, {duration: 0});
+  }
+  function setSideClasses(next){
+    S.side = next;
+    appEl.classList.toggle('side-open', next === 'list' || next === 'detail');
+    appEl.classList.toggle('side-detail', next === 'detail');
+    appEl.classList.toggle('side-hidden', next === 'hidden');
+  }
+  function setSide(next){
+    if (!isDesktop()) return;
+    setSideClasses(next);
+    setMapPadding(true);
+  }
+  function fitDetailDesktop(p){
+    if (!map || !isDesktop() || !p) return;
+    var o = originLatLng();
+    var sw = [Math.min(o[1], p.lon), Math.min(o[0], p.lat)];
+    var ne = [Math.max(o[1], p.lon), Math.max(o[0], p.lat)];
+    var want = desktopPad(), cur = map.getPadding();
+    var extra = {
+      top: Math.max(0, want.top - cur.top), bottom: Math.max(0, want.bottom - cur.bottom),
+      left: Math.max(0, want.left - cur.left), right: Math.max(0, want.right - cur.right)
+    };
+    var cam = map.cameraForBounds([sw, ne], {padding: extra, maxZoom: 17});
+    var dur = prefersReducedMotion() ? 0 : 500;
+    if (cam) map.easeTo({center: cam.center, zoom: cam.zoom, padding: want, duration: dur, easing: SIDE_EASE, essential: true});
+    else map.easeTo({center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 16), padding: want, duration: dur, easing: SIDE_EASE, essential: true});
+  }
+  function resetDetail(){
+    S.sel = null; S.hot = null;
+    hideHotRing(); hideToast(); clearRoute(); resetCompose();
+    refreshPins(); renderPeek();
+  }
+  function closeDetailDesktop(){
+    if (!isDesktop()) return;
+    resetDetail();
+    setSide('hidden');
+  }
+  function backToListDesktop(){
+    if (!isDesktop()) return;
+    resetDetail();
+    setSideClasses('list');
+    setMapPadding(false);
+  }
+  function initSide(){
+    if (!isDesktop()) return;
+    setSideClasses(S.sel != null ? 'detail' : 'list');
+    setMapPadding(false);
+  }
+  function onDesktopChange(){
+    if (!map) return;
+    if (isDesktop()) {
+      var inDetail = S.sel != null;
+      $('#sheet').classList.remove('open');
+      $('#scrim').classList.remove('open');
+      appEl.classList.remove('sheet-open', 'peek-open');
+      S.peek = false;
+      setSideClasses(inDetail ? 'detail' : 'list');
+      setMapPadding(false);
+      if (inDetail) fitDetailDesktop(BYID.get(S.sel));
+      else centerOnCampus(16);
+    } else {
+      appEl.classList.remove('side-open', 'side-detail', 'side-hidden');
+      S.side = 'list';
+      map.setPadding({top: 0, bottom: 0, left: 0, right: 0}, {duration: 0});
+      if (S.sel != null) {
+        var p = BYID.get(S.sel);
+        if (p) {
+          renderSheet(p);
+          setPeek(false);
+          $('#sheet').classList.add('open');
+          $('#scrim').classList.add('open');
+          appEl.classList.add('sheet-open');
+        }
+      } else {
+        applyPeekState(S.peek, false);
+        centerOnCampus(16);
+      }
+    }
   }
 
   /* ---------- data (/api/load) ---------- */
@@ -186,6 +320,11 @@
   }
 
   function centerOnCampus(z){
+    if (isDesktop()) {
+      /* 데스크톱: 지도 패딩(좌측 패널 + 상단 플로팅 헤더) 안의 정중앙에 캠퍼스를 놓는다 */
+      map.jumpTo({center: [CAMPUS.lon, CAMPUS.lat], zoom: z, padding: desktopPad()});
+      return;
+    }
     var p = lngLatToWorld(CAMPUS.lon, CAMPUS.lat, z);
     var W = mapEl.clientWidth, H = mapEl.clientHeight;
     var cx = p[0] - 14;                          // 동쪽 핀 여유: 캠퍼스가 중심보다 14px 동쪽
@@ -535,6 +674,13 @@
     syncChrome();
   }
   function applyPeekState(expanded, animate){
+    if (isDesktop()) {
+      /* 데스크톱에는 하단 드로어가 없다 — 모바일 드로어 클래스·인라인 높이를 남기지 않는다 */
+      S.peek = false;
+      peekEl.classList.remove('expanded', 'snapping', 'dragging');
+      appEl.classList.remove('peek-open');
+      return;
+    }
     S.peek = !!expanded;
     peekEl.classList.toggle('expanded', !!expanded);
     appEl.classList.toggle('peek-open', !!expanded);
@@ -543,6 +689,7 @@
   function setPeek(open){ applyPeekState(open, true); }
 
   function peekDragStart(e){
+    if (isDesktop()) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (e.target.closest && e.target.closest('button, a, input')) return;
     if (appEl.classList.contains('sheet-open')) return;
@@ -585,6 +732,12 @@
   peekCapEl.addEventListener('pointercancel', peekDragEnd);
   window.addEventListener('resize', function(){
     if (map) map.resize();
+    if (isDesktop()) {
+      if (S.peek) applyPeekState(false, false);
+      syncChrome();
+      setMapPadding(false);
+      return;
+    }
     if (peekDrag.active) return;
     applyPeekState(S.peek, false);
   });
@@ -775,12 +928,12 @@
     nav.href = naverUrl(p);
     nav.title = originText();
     var rcN = ratingCount(p);
-    var starEl = $('#shMetaStar'), starDot = $('#shStarDot');
+    var starEl = $('#shMetaStar');
     if (rcN > 0) {
       starEl.textContent = '★ ' + fmtAvg(ratingAvg(p)) + ' (' + rcN + ')';
-      starEl.hidden = false; starDot.hidden = false;
+      starEl.hidden = false;
     } else {
-      starEl.hidden = true; starDot.hidden = true;
+      starEl.hidden = true;
     }
     renderRealInfo(p);
     renderRating(p);
@@ -808,10 +961,6 @@
   }
   function isAnonName(n){ var s = String(n == null ? '' : n).trim(); return !s || s === '익명'; }
   function renderRating(p){
-    var rc = ratingCount(p);
-    var avgEl = $('#shRateAvg');
-    avgEl.textContent = rc > 0 ? ('평균 ' + fmtAvg(ratingAvg(p)) + ' · ' + rc + '명') : '첫 별점을 남겨 주세요';
-    avgEl.classList.toggle('none', rc === 0);
     var mine = S.myRating[String(p.id)] || 0;
     $$('#shStars .star').forEach(function(b){
       var sc = Number(b.dataset.score);
@@ -834,9 +983,17 @@
   function renderReviews(p){
     var list = reviewsOf(p);
     var total = reviewCount(p) || list.length;
-    $('#shRevCount').textContent = total > 0 ? (total + '개') : '';
-    var box = $('#shRevList');
-    if (!list.length) { box.innerHTML = '<div class="revempty">아직 후기가 없어요 · 첫 한 줄 후기를 남겨 주세요</div>'; return; }
+    var wrap = $('#shRevBox'), countEl = $('#shRevCount'), box = $('#shRevList');
+    if (!list.length) {
+      /* 후기가 없으면 아래에는 아무것도 그리지 않는다(빈 안내 문구 없음) */
+      box.innerHTML = '';
+      countEl.textContent = ''; countEl.hidden = true;
+      if (wrap) wrap.classList.remove('has');
+      return;
+    }
+    countEl.textContent = '후기 ' + (total || list.length);
+    countEl.hidden = false;
+    if (wrap) wrap.classList.add('has');
     box.innerHTML = list.map(reviewRowHtml).join('');
   }
   function resetCompose(){
@@ -928,14 +1085,20 @@
     if (S.hot !== id) { S.hot = null; hideHotRing(); }      // 다른 핀을 직접 열면 랜덤 강조는 해제
     S.sel = id;
     hideToast();
-    setPeek(false);
+    if (!isDesktop()) setPeek(false);
     resetCompose();
     renderSheet(p);
     drawRoute(p);
+    refreshPins();
+    if (isDesktop()) {
+      /* 데스크톱: 같은 왼쪽 패널이 목록 ↔ 상세로 교체된다(숨김 상태였으면 상세 모드로 슬라이드 인) */
+      setSideClasses('detail');
+      requestAnimationFrame(function(){ fitDetailDesktop(p); });
+      return;
+    }
     $('#sheet').classList.add('open');
     $('#scrim').classList.add('open');
     appEl.classList.add('sheet-open');
-    refreshPins();
     requestAnimationFrame(function(){
       var sheetH = $('#sheet').getBoundingClientRect().height;
       var o = originLatLng();
@@ -968,7 +1131,10 @@
       if (S.gps) flyToGPSPoint(S.gps.lat, S.gps.lon, 16); else centerOnCampus(16);
     }
   }
-  $('#shClose').addEventListener('click', closeSheet);
+  $('#shClose').addEventListener('click', function(){
+    if (isDesktop()) { closeDetailDesktop(); return; }
+    closeSheet();
+  });
   $('#scrim').addEventListener('click', closeSheet);
   var shImgEl = $('#shImg');
   shImgEl.addEventListener('error', function(){
@@ -1094,6 +1260,10 @@
 
   /* ---------- GPS (내 위치 기준) ---------- */
   function flyToGPSPoint(lat, lon, z){
+    if (isDesktop()) {
+      map.flyTo({center: [lon, lat], zoom: z, duration: prefersReducedMotion() ? 0 : 900, essential: true});
+      return;
+    }
     var p = lngLatToWorld(lon, lat, z);
     var H = mapEl.clientHeight;
     var cy = p[1] + (H / 2 - bandCenterY());
@@ -1188,6 +1358,16 @@
   }
   /* 🎲 당첨 매장을 헤더·목록 사이 보이는 지도 정중앙으로 (점선 경로 없음) */
   function centerOnRandom(p){
+    if (isDesktop()) {
+      /* 데스크톱: 현재 지도 패딩(좌측 패널 + 상단 헤더) 안의 정중앙으로 */
+      map.flyTo({
+        center: [p.lon, p.lat],
+        zoom: Math.max(map.getZoom(), 17),
+        duration: prefersReducedMotion() ? 0 : 650,
+        essential: true
+      });
+      return;
+    }
     map.flyTo({
       center: [p.lon, p.lat],
       zoom: Math.max(map.getZoom(), 17),
@@ -1205,6 +1385,7 @@
   }
   function highlightRandom(p){
     S.sel = null;
+    if (isDesktop() && S.side === 'detail') setSideClasses('list');   /* 상세를 보던 중 뽑으면 패널은 목록으로 돌아간다 */
     S.hot = p.id;
     setPeek(false);
     clearRoute();                     // 랜덤 뽑기는 점선 경로를 그리지 않는다
@@ -1268,6 +1449,7 @@
     updateStatCounts();
     applyFilters();            // peek 행을 먼저 채워 실제 peek 높이로 --peek-h 를 맞춘 뒤 지도 중심을 잡는다
     syncChrome();
+    initSide();                // 데스크톱(>= 900px): 좌측 목록 패널 + 지도 패딩 초기화
     centerOnCampus(16);
     zoomClass();
     window.__mealLoaded = true;
@@ -1321,8 +1503,53 @@
     storeSource: function(){ return map && map.getSource(STORE_SRC); },
     hotRing: function(){ return hotEl; },
     realInfo: function(){ return REAL_INFO; },
-    visibleBandIds: function(){ return visiblePlaces().map(function(p){ return p.id; }); }
+    visibleBandIds: function(){ return visiblePlaces().map(function(p){ return p.id; }); },
+    desktop: function(){ return {desktop: isDesktop(), side: S.side, panelW: panelWidthPx(), padding: map ? map.getPadding() : null}; },
+    dragPanEnabled: function(){ return !!(map && map.dragPan && map.dragPan.isEnabled()); }
   };
+
+  /* ---------- 데스크톱 분할 패널 컨트롤 ---------- */
+  var btnHideListEl = $('#btnHideList'), btnShowListEl = $('#btnShowList'), shBackEl = $('#shBack');
+  if (btnHideListEl) btnHideListEl.addEventListener('click', function(){ if (isDesktop()) setSide('hidden'); });
+  if (btnShowListEl) btnShowListEl.addEventListener('click', function(){ if (isDesktop()) setSide('list'); });
+  if (shBackEl) shBackEl.addEventListener('click', backToListDesktop);
+  var mqDesktop = window.matchMedia ? window.matchMedia(DESKTOP_MQ) : null;
+  if (mqDesktop) {
+    if (mqDesktop.addEventListener) mqDesktop.addEventListener('change', onDesktopChange);
+    else if (mqDesktop.addListener) mqDesktop.addListener(onDesktopChange);
+  }
+
+  /* ---------- 모바일: 상단 필터 스트립 가로 스와이프 중 지도 드래그 잠금 ----------
+     손가락이 스트립에서 아래 지도(#map)로 흘러내려도 MapLibre dragPan 이 따라 움직이지 않게 한다.
+     · touch-action: pan-x(CSS) 로 가로 스크롤만 허용
+     · window touchend/touchcancel 에서 손가락이 모두 떨어지면 반드시 dragPan.enable() 로 복원 */
+  var stripTouch = {active: false, dragOff: false};
+  function stripLockOn(e){
+    if (isDesktop()) return;
+    var t = e.target;
+    if (!t || !t.closest || !t.closest('.filterstrip, .hdr')) return;
+    stripTouch.active = true;
+    if (map && map.dragPan && map.dragPan.isEnabled()) {
+      map.dragPan.disable();
+      stripTouch.dragOff = true;
+    }
+  }
+  function stripLockOff(e){
+    if (!stripTouch.active) return;
+    if (e && e.touches && e.touches.length > 0) return;     /* 아직 다른 손가락이 닿아 있음 */
+    stripTouch.active = false;
+    if (stripTouch.dragOff && map && map.dragPan) {
+      map.dragPan.enable();
+      stripTouch.dragOff = false;
+    }
+  }
+  document.addEventListener('touchstart', stripLockOn, {passive: true});
+  var filterStripEl = $('#filterStrip');
+  if (filterStripEl) filterStripEl.addEventListener('touchmove', function(e){
+    if (stripTouch.active) e.stopPropagation();             /* 스트립 터치의 이동은 지도로 전파하지 않는다(기본 가로 스크롤은 그대로) */
+  }, {passive: true});
+  window.addEventListener('touchend', stripLockOff, {passive: true});
+  window.addEventListener('touchcancel', stripLockOff, {passive: true});
 
   start();
 })();

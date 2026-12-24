@@ -5,6 +5,9 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#F2F3F5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="description" content="새싹 금천캠퍼스 반경 500m 제로페이·비플식권 점심 맛집 지도">
 <title>새싹 금천 식권 맛집 지도</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%23222222'/%3E%3C/svg%3E">
@@ -40,7 +43,7 @@
   --hdr-b:106px; --peek-h:102px; --row-h:66px;
 }
 *{box-sizing:border-box;}
-html,body{margin:0;padding:0;}
+html,body{margin:0;padding:0;background:var(--bg);}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
 html,body{height:100%;}
 body{
@@ -78,7 +81,7 @@ a{color:inherit;}
 .searchwrap input::-webkit-search-cancel-button{display:none;}
 .searchwrap:focus-within{box-shadow:0 0 0 2px var(--focus-ring);border-radius:10px;}
 
-.filterstrip{display:flex;align-items:center;gap:6px;height:36px;margin:8px -16px 0;padding:0 16px;overflow-x:auto;min-width:0;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
+.filterstrip{display:flex;align-items:center;gap:6px;height:36px;margin:8px -16px 0;padding:0 16px;overflow-x:auto;min-width:0;scrollbar-width:none;-webkit-overflow-scrolling:touch;touch-action:pan-x;overscroll-behavior-x:contain;overscroll-behavior-y:none;}
 .filterstrip::-webkit-scrollbar{display:none;}
 .statusrow{display:flex;align-items:center;gap:6px;flex:none;}
 .chip{appearance:none;-webkit-appearance:none;flex:none;height:30px;min-height:30px;padding:0 10px;border:none;border-radius:999px;background:var(--fill);color:var(--label-2);font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;transition:transform .12s ease-out,background-color .15s ease-out,color .15s ease-out;}
@@ -175,83 +178,77 @@ a{color:inherit;}
 .maplink .glyph{width:14px;height:14px;}
 .empty{padding:28px 10px;text-align:center;color:var(--label-2);font-size:14px;line-height:1.6;background:var(--card);}
 
-/* ===== bottom sheet (live .sheet-panel / .dstat / .dname / .btn tokens) ===== */
+/* ===== bottom sheet — hero 대표 이미지 + 미니멀 상세 ===== */
 .scrim{position:absolute;inset:0;background:var(--scrim);z-index:700;opacity:0;pointer-events:none;transition:opacity .2s;}
 .scrim.open{opacity:1;pointer-events:auto;}
 .sheet{position:absolute;left:0;right:0;bottom:0;z-index:800;background:var(--sheet-bg);border-radius:18px 18px 0 0;padding:0 18px calc(12px + env(safe-area-inset-bottom));transform:translateY(106%);transition:transform .26s cubic-bezier(.22,1,.36,1);max-height:calc(100dvh - 24px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}
 .sheet.open{transform:translateY(0);}
 .grab{width:36px;height:4px;border-radius:999px;background:var(--fill-2);margin:8px auto 2px;}
-.sh-top{display:flex;align-items:flex-start;gap:10px;padding-top:0;}
-.sh-thumb{position:relative;flex:none;width:64px;height:64px;border-radius:12px;overflow:hidden;background:var(--fill);}
-.sh-thumb img{width:100%;height:100%;object-fit:cover;display:block;}
-.sh-thumbtag{position:absolute;left:5px;bottom:5px;background:rgb(15 20 26 / .72);color:#FFFFFF;font-size:10px;font-weight:700;line-height:1.45;letter-spacing:-0.01em;padding:2px 7px;border-radius:999px;}
-.sh-titlewrap{flex:1;min-width:0;padding-top:2px;}
-.sh-badges{display:flex;align-items:center;gap:5px;flex-wrap:nowrap;}
+
+/* hero — 전폭 대표 이미지 배너(~150px) + 하단 스크림 + 대표 이미지 필 + 우상단 닫기 */
+.sh-hero{position:relative;margin:0 -18px;height:150px;overflow:hidden;background:var(--fill);}
+.sh-hero img{display:block;width:100%;height:100%;object-fit:cover;}
+.sh-hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:42%;background:linear-gradient(to bottom, rgba(15,20,26,0), rgba(15,20,26,.52));pointer-events:none;}
+.sh-thumbtag{position:absolute;left:12px;bottom:10px;z-index:2;background:rgb(15 20 26 / .72);color:#FFFFFF;font-size:10.5px;font-weight:700;line-height:1.45;letter-spacing:-0.01em;padding:3px 8px;border-radius:999px;pointer-events:none;}
+.sh-close{appearance:none;-webkit-appearance:none;position:absolute;top:10px;right:10px;z-index:3;width:36px;height:36px;border:1px solid rgba(0,0,0,.08);border-radius:999px;background:#FFFFFF;color:#1A1A1A;display:grid;place-items:center;font-size:14px;line-height:1;box-shadow:0 1px 4px rgba(0,0,0,.16);padding:0;}
+.sh-close:active{transform:scale(.95);}
+.sh-back{display:none;appearance:none;-webkit-appearance:none;position:absolute;top:10px;left:10px;z-index:3;height:36px;padding:0 12px 0 10px;border:1px solid rgba(0,0,0,.08);border-radius:999px;background:#FFFFFF;color:#1A1A1A;font-size:13px;font-weight:700;letter-spacing:-0.01em;line-height:1;box-shadow:0 1px 4px rgba(0,0,0,.16);align-items:center;white-space:nowrap;}
+.sh-back:active{opacity:.7;}
+
+.sh-head{padding-top:12px;}
+.sh-badges{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;min-width:0;}
 .stp{display:inline-flex;align-items:center;padding:5px 10px;border-radius:999px;font-size:12.5px;font-weight:700;line-height:1.5;white-space:nowrap;}
 .stp.g{background:rgb(var(--c-g-bg));color:rgb(var(--c-g-ink));}
 .stp.b{background:rgb(var(--c-b-bg));color:rgb(var(--c-b-ink));}
 .stp.y{background:rgb(var(--c-y-bg));color:rgb(var(--c-y-ink));}
 .stp.r{background:rgb(var(--c-r-bg));color:rgb(var(--c-r-ink));}
+.sh-starmeta{flex:none;font-size:13px;font-weight:700;line-height:1.5;letter-spacing:-0.01em;color:#D97706;white-space:nowrap;}
 .sh-name{margin:8px 0 1px;font-size:25px;font-weight:800;letter-spacing:-0.025em;line-height:1.25;text-wrap:balance;}
-/* 메타 한 줄(시트 전폭): 한식 · 약 57m · 도보 1분 · 길찾기 ↗ (인라인 네이버 도보 링크) */
-.sh-meta{margin:8px 2px 0;font-size:14px;color:var(--label-2);line-height:1.5;display:flex;align-items:center;flex-wrap:nowrap;gap:0 5px;}
+.sh-meta{margin:6px 0 0;font-size:14px;color:var(--label-2);line-height:1.5;display:flex;align-items:center;flex-wrap:nowrap;gap:0 5px;}
 .sh-meta .mtxt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .sh-meta .mdot{flex:none;opacity:.6;}
 .sh-walk-link{flex:none;color:#111;font-size:12.5px;font-weight:600;line-height:1.5;letter-spacing:-0.01em;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px;white-space:nowrap;}
 .sh-walk-link:active{opacity:.5;}
-/* 메타 한 줄 안의 별점 요약(★ 4.5 (3)) — 별점이 있을 때만 보인다 */
-.sh-starmeta{flex:none;font-size:13px;font-weight:700;line-height:1.5;letter-spacing:-0.01em;color:#D97706;white-space:nowrap;}
-.sh-close{appearance:none;-webkit-appearance:none;width:44px;height:44px;border:none;border-radius:999px;background:var(--fill);color:var(--label-2);display:grid;place-items:center;flex:none;font-size:13px;line-height:1;margin:-8px -8px 0 0;}
-.sh-grid{display:grid;gap:6px;margin-top:10px;}
-.sh-card{background:var(--sheet-card);border-radius:12px;padding:6px 14px 7px;}
-.sh-k{font-size:12.5px;font-weight:700;color:var(--label-2);letter-spacing:0;display:flex;align-items:center;gap:6px;line-height:1.5;}
-.sample{font-size:11px;font-weight:700;color:rgb(var(--c-y-ink));background:rgb(var(--c-y-bg));padding:1px 6px;border-radius:999px;letter-spacing:0;line-height:1.45;}
-/* v9: 가까운 25곳 실제 대표 메뉴·영업시간 (2026.12 확인) */
-.sh-menu-list{margin-top:1px;}
-.sh-menu-list .mrow{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:1px;line-height:1.4;}
-.sh-menu-list .mnm{font-size:15px;font-weight:700;letter-spacing:-0.015em;color:var(--label);min-width:0;}
-.sh-menu-list .mpr{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;}
+
+/* 대표 메뉴·영업시간 — 카드 박스 없이 1px 구분선만 */
+.sh-facts{margin-top:12px;border-top:1px solid rgba(17,17,17,.08);}
+.sh-fact{padding:9px 0 10px;border-bottom:1px solid rgba(17,17,17,.08);}
+.sh-menu-list .mrow{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:1px 0;line-height:1.45;}
+.sh-menu-list .mnm{font-size:14.5px;font-weight:700;letter-spacing:-0.015em;color:var(--label);min-width:0;}
+.sh-menu-list .mpr{font-size:14.5px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;}
 .sh-menu-list .unreg,.sh-hours .unreg{font-size:13.5px;font-weight:500;color:var(--label-3);letter-spacing:-0.01em;}
-.sh-hours{display:flex;align-items:center;gap:6px;margin-top:1px;line-height:1.45;}
-.hstate{flex:none;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;letter-spacing:normal;}
-.hstate.ho{background:rgb(var(--c-g-bg));color:rgb(var(--c-g-ink));}
-.hstate.hb{background:rgb(var(--c-y-bg));color:rgb(var(--c-y-ink));}
-.hstate.hn{background:rgb(var(--c-b-bg));color:rgb(var(--c-b-ink));}
-.hstate.hc{background:rgb(var(--c-r-bg));color:rgb(var(--c-r-ink));}
+.sh-hours{display:flex;align-items:center;justify-content:space-between;gap:8px;line-height:1.45;}
 .sh-hrs{font-weight:700;color:var(--label);font-size:14.5px;line-height:1.45;letter-spacing:-0.01em;}
 .sh-hrs.unreg{font-weight:500;color:var(--label-3);font-size:13.5px;}
-.hpills{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px;}
+.sh-check{flex:none;font-size:11px;font-weight:500;line-height:1.4;color:var(--label-3);letter-spacing:0;white-space:nowrap;}
+.hpills{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;}
 .hpill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:var(--fill);color:var(--label-2);font-size:11.5px;font-weight:700;line-height:1.45;letter-spacing:-0.01em;white-space:nowrap;}
 .hpill.warn{background:rgb(var(--c-y-bg));color:rgb(var(--c-y-ink));}
-.sh-note{margin-top:5px;padding:4px 8px;border-radius:7px;background:rgb(var(--c-y-bg));color:rgb(var(--c-y-ink));font-size:11.5px;font-weight:600;line-height:1.45;letter-spacing:-0.01em;text-align:left;}
-.sh-subnote{margin:4px 0 1px;font-size:11.5px;line-height:1.45;color:var(--label-3);letter-spacing:-0.01em;}
+.sh-note{margin-top:6px;padding:4px 8px;border-radius:7px;background:rgb(var(--c-y-bg));color:rgb(var(--c-y-ink));font-size:11.5px;font-weight:600;line-height:1.45;letter-spacing:-0.01em;text-align:left;}
+.sh-subnote{margin:4px 0 0;font-size:11.5px;line-height:1.45;color:var(--label-3);letter-spacing:-0.01em;}
 .sh-subnote.stale{color:rgb(var(--c-y-ink));}
-.sh-check{margin-top:5px;font-size:11px;font-weight:500;line-height:1.4;color:var(--label-3);text-align:right;letter-spacing:0;}
-.sh-verdict{display:flex;gap:8px;margin-top:10px;}
-.vb{flex:1;min-height:44px;padding:0 14px;border:none;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;line-height:1.35;letter-spacing:normal;}
-.vb:active{filter:brightness(.96);}
-.vb.g{background:rgb(var(--c-g-bg));color:rgb(var(--c-g-ink));}
-.vb.r{background:rgb(var(--c-r-bg));color:rgb(var(--c-r-ink));}
-.vb.c{background:var(--cta-soft);color:var(--cta-soft-fg);}
-.sh-micro{margin:6px 2px 0;font-size:11.5px;color:var(--label-3);line-height:1.5;text-align:center;word-break:keep-all;}
 
-/* ===== 내 별점 · 한 줄 후기 (v8) — 시트 안의 흰 카드, 기존 시트와 같은 플랫 스타일 ===== */
-.sh-k .sh-kr{margin-left:auto;font-size:12.5px;font-weight:600;letter-spacing:-0.01em;color:var(--label-2);white-space:nowrap;}
-.sh-k .sh-kr.none{color:var(--label-3);font-weight:500;}
-.stars{display:flex;align-items:center;gap:2px;margin:0 0 0 -8px;}
-.star{appearance:none;-webkit-appearance:none;border:none;background:transparent;width:42px;height:40px;padding:0;display:grid;place-items:center;font-size:26px;line-height:1;color:#D1D5DB;transition:color .12s ease-out,transform .12s ease-out;}
+/* 별점 + 한 줄 후기 — 한 줄 */
+.sh-ratebar{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid rgba(17,17,17,.08);}
+.stars{display:flex;align-items:center;gap:1px;flex:none;}
+.star{appearance:none;-webkit-appearance:none;border:none;background:transparent;width:25px;height:34px;padding:0;display:grid;place-items:center;font-size:24px;line-height:1;color:#D1D5DB;transition:color .12s ease-out,transform .12s ease-out;flex:none;}
 .star.on{color:#D97706;}
 .star:active{transform:scale(.88);}
 .star:disabled{opacity:.55;}
-.sh-field{flex:1;min-width:0;height:36px;padding:0 11px;border:none;border-radius:9px;background:var(--fill);font-size:13.5px;outline:none;appearance:none;-webkit-appearance:none;}
+.revform{display:flex;align-items:center;gap:6px;flex:1;min-width:0;margin:0;}
+.sh-field{flex:1;min-width:0;height:34px;padding:0 10px;border:none;border-radius:9px;background:var(--fill);font-size:13px;outline:none;appearance:none;-webkit-appearance:none;}
 .sh-field::placeholder{color:var(--label-3);}
 .sh-field:focus{box-shadow:0 0 0 2px var(--focus-ring);}
-.sh-minibtn{appearance:none;-webkit-appearance:none;flex:none;height:36px;padding:0 14px;border:none;border-radius:9px;background:var(--cta);color:var(--cta-fg);font-size:13px;font-weight:600;letter-spacing:0;}
+.sh-minibtn{appearance:none;-webkit-appearance:none;flex:none;height:34px;padding:0 11px;border:none;border-radius:9px;background:var(--cta);color:var(--cta-fg);font-size:12.5px;font-weight:600;letter-spacing:0;}
 .sh-minibtn:active{opacity:.85;}
 .sh-minibtn:disabled{opacity:.45;}
-.revform{display:flex;align-items:center;gap:6px;margin:2px 0 0;}
-.revlist{margin-top:2px;max-height:128px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}
-.revrow{padding:8px 0 7px;border-top:1px solid var(--row-line);}
+
+/* 후기 목록 — 후기가 있을 때만 보인다 */
+.sh-revs{display:none;}
+.sh-revs.has{display:block;padding-top:2px;}
+.revcount{margin:8px 0 2px;font-size:11.5px;font-weight:700;color:var(--label-2);letter-spacing:-0.01em;}
+.revlist{max-height:132px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}
+.revrow{padding:8px 0 7px;border-top:1px solid rgba(17,17,17,.06);}
 .revrow:first-child{border-top:none;}
 .revhead{display:flex;align-items:center;gap:5px;font-size:12px;line-height:1.5;color:var(--label-3);}
 .revhead b{font-size:12.5px;font-weight:700;color:var(--label);}
@@ -261,7 +258,14 @@ a{color:inherit;}
 .revdel{appearance:none;-webkit-appearance:none;border:none;background:transparent;padding:4px 4px;margin:-4px -4px -4px -2px;font-size:12px;font-weight:600;line-height:1.5;color:var(--label-2);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px;}
 .revdel:active{opacity:.5;}
 .revtext{margin:1px 0 0;font-size:13.5px;line-height:1.5;color:var(--label);overflow-wrap:anywhere;}
-.revempty{margin:5px 0 1px;font-size:12.5px;line-height:1.5;color:var(--label-3);}
+
+.sh-verdict{display:flex;gap:8px;margin-top:12px;}
+.vb{flex:1;min-height:44px;padding:0 14px;border:none;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;line-height:1.35;letter-spacing:normal;}
+.vb:active{filter:brightness(.96);}
+.vb.g{background:rgb(var(--c-g-bg));color:rgb(var(--c-g-ink));}
+.vb.r{background:rgb(var(--c-r-bg));color:rgb(var(--c-r-ink));}
+.vb.c{background:var(--cta-soft);color:var(--cta-soft-fg);}
+.sh-micro{margin:6px 2px 0;font-size:11.5px;color:var(--label-3);line-height:1.5;text-align:center;word-break:keep-all;}
 
 /* ===== boot overlay (실데이터 /api/load 로딩·실패) ===== */
 .boot{position:absolute;inset:0;z-index:1200;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:28px;text-align:center;font-size:14px;line-height:1.6;color:var(--label-2);}
@@ -276,6 +280,87 @@ a{color:inherit;}
 .app:not(.sheet-open):not(.peek-open) .toast{bottom:calc(var(--peek-h) + 24px + env(safe-area-inset-bottom));}
 .toast.tappable{pointer-events:auto;cursor:pointer;font-size:13px;font-weight:600;padding:9px 16px;}
 .toast.tappable:active{opacity:.85;}
+
+/* ===== desktop-only controls (mobile: 숨김) ===== */
+.side-hide,.side-show{display:none;}
+
+/* =====================================================================
+   노트북·데스크톱 (>= 900px) — 좌측 분할 패널(clamp 340~400px) + 전체 화면 지도
+   · 모바일(< 900px) 규칙은 그대로 두고 여기서만 덮어쓴다
+   ===================================================================== */
+@media (min-width: 900px){
+  :root{ --side-w: clamp(340px, 30vw, 400px); }
+  .app{ --side-w: clamp(340px, 30vw, 400px); --side-cur: 0px; }
+  .app.side-open{ --side-cur: var(--side-w); }
+
+  /* --- 지도 위 플로팅 검색·필터 카드 --- */
+  .hdr{
+    position:absolute; top:12px; left:calc(var(--side-w) + 12px);
+    width:min(540px, calc(100% - var(--side-w) - 24px));
+    padding:10px 12px 12px; background:#FFFFFF;
+    border:1px solid rgba(17,17,17,.06); border-radius:16px;
+    box-shadow:0 1px 4px rgba(0,0,0,.10); z-index:500; opacity:1;
+    transition:left 320ms cubic-bezier(0.22,1,0.36,1), width 320ms cubic-bezier(0.22,1,0.36,1), opacity .15s;
+  }
+  .app.side-hidden .hdr{ left:calc(12px + 84px + 8px); width:min(540px, calc(100% - 12px - 84px - 8px - 12px)); }
+  .hdr .searchwrap input{ background:var(--fill); }
+  .filterstrip{ flex-direction:column; align-items:flex-start; gap:6px; height:auto; margin:8px 0 0; padding:0; overflow:visible; }
+  .filterstrip .vdiv{ display:none; }
+  .statusrow{ height:30px; }
+  .catrow{ gap:16px; height:30px; padding-right:0; overflow:visible; }
+  .catrow .tbtn{ height:30px; }
+
+  /* --- 좌측 패널: 목록(#peek)과 상세(#sheet)가 같은 열을 공유 --- */
+  .peek,.sheet{
+    position:absolute; top:0; bottom:0; left:0; right:auto;
+    width:var(--side-w); height:100% !important; max-height:none;
+    border-radius:0; background:var(--bg);
+    border-right:1px solid var(--row-line);
+    transform:none; translate:-100% 0;
+    transition:translate 320ms cubic-bezier(0.22,1,0.36,1), opacity 220ms ease;
+    will-change:translate;
+  }
+  .app.side-open .peek,.app.side-open .sheet{ translate:0 0; }
+
+  /* 목록 뷰 */
+  .peek{ z-index:640; display:flex; flex-direction:column; }
+  .peek .peek-cap{ height:auto; min-height:0; padding:12px 12px 8px; flex-wrap:wrap; row-gap:8px; column-gap:8px; cursor:default; touch-action:auto; }
+  .peek .peek-grab{ display:none; }
+  .peek .cap-t{ order:1; flex:1; text-align:left; font-size:13px; font-weight:700; color:var(--label); }
+  .peek .side-hide{ display:inline-flex; align-items:center; gap:1px; order:1; appearance:none; -webkit-appearance:none; border:none; height:30px; padding:0 10px 0 4px; border-radius:999px; background:var(--fill); color:var(--label-2); font-size:12px; font-weight:700; white-space:nowrap; }
+  .peek .side-hide .glyph{ width:16px; height:16px; }
+  .peek .side-hide:active{ filter:brightness(.96); }
+  .peek .peekctl{ order:2; flex:1 0 100%; gap:12px; }
+  .peek .peek-list{ flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+  .peek .peek-cap,.peek .peek-list{ transition:opacity 220ms ease, transform 220ms cubic-bezier(0.22,1,0.36,1); }
+  .app.side-detail .peek .peek-cap,.app.side-detail .peek .peek-list{ opacity:0; transform:translateX(-12px); pointer-events:none; }
+  .app.side-detail .peek{ pointer-events:none; }
+
+  /* 상세 뷰 — 같은 패널 안에서 220ms 페이드 + ±12px 슬라이드 */
+  .sheet{ z-index:650; padding:0 16px 28px; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; opacity:0; pointer-events:none; }
+  .app.side-detail .sheet{ opacity:1; pointer-events:auto; }
+  .sheet .grab{ display:none; }
+  .sheet .sh-hero{ margin:0 -16px; height:150px; }
+  .sheet .sh-back{ display:inline-flex; align-items:center; gap:4px; }
+  .sheet .sh-inner{ transition:opacity 220ms ease, transform 220ms cubic-bezier(0.22,1,0.36,1); transform:translateX(12px); }
+  .app.side-detail .sheet .sh-inner{ transform:none; }
+
+  /* 지도 위 컨트롤·출처·토스트 */
+  .mapctl{ bottom:16px; right:14px; }
+  .osm{ left:calc(var(--side-cur) + 12px); bottom:6px; transition:left 320ms cubic-bezier(0.22,1,0.36,1), opacity .15s; }
+  .app:not(.sheet-open):not(.peek-open) .toast,
+  .toast{ bottom:24px; left:calc(50% + var(--side-cur) / 2); transition:opacity .2s, transform .2s, left 320ms cubic-bezier(0.22,1,0.36,1); }
+
+  /* 목록 열기 필 — 지도 위 흰색 원형 버튼과 같은 스타일 */
+  .side-show{ display:inline-flex; align-items:center; justify-content:center; gap:5px; position:absolute; top:12px; left:12px; z-index:480; width:84px; height:40px; padding:0; border-radius:999px; background:#FFFFFF; border:1px solid rgba(0,0,0,.08); box-shadow:0 1px 4px rgba(0,0,0,.10); color:#1A1A1A; font-size:13.5px; font-weight:700; letter-spacing:-0.01em; opacity:0; pointer-events:none; transform:translateX(-6px); transition:opacity .16s ease .12s, transform .16s ease .12s; }
+  .side-show svg{ width:17px; height:17px; display:block; }
+  .side-show:active{ transform:scale(.97); }
+  .app.side-hidden .side-show{ opacity:1; pointer-events:auto; transform:none; }
+}
+
+@media (min-width: 900px) and (prefers-reduced-motion: reduce){
+  .peek,.sheet,.hdr,.osm,.toast,.side-show,.peek .peek-cap,.peek .peek-list,.sheet .sh-inner{ transition-duration:.01ms !important; transition-delay:0s !important; }
+}
 </style>
 </head>
 <body>
@@ -355,68 +440,70 @@ a{color:inherit;}
         </div>
       </div>
       <span class="cap-t" id="capText">전체 · 0곳</span>
+      <button class="side-hide" id="btnHideList" type="button" aria-label="목록 숨기기" title="목록 숨기기"><svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg><span>목록 숨기기</span></button>
     </div>
     <div class="peek-list" id="peekList"></div>
   </section>
 
+  <!-- 데스크톱(>= 900px) 전용: 목록 패널이 숨겨졌을 때 지도 위에 뜨는 목록 열기 버튼 -->
+  <button class="side-show" id="btnShowList" type="button" aria-label="목록 보기" title="목록 보기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg><span>목록</span></button>
+
   <!-- ===== 매장 카드 바텀시트 (핀 탭 → 상세) — 중복 정보 없이 한 줄 메타 + 인라인 길찾기 ===== -->
   <div class="scrim" id="scrim"></div>
   <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="매장 카드">
+   <div class="sh-inner">
     <div class="grab"></div>
-    <div class="sh-top">
-      <div class="sh-thumb">
-        <img id="shImg" alt="">
-        <span class="sh-thumbtag">대표 이미지</span>
-      </div>
-      <div class="sh-titlewrap">
-        <div class="sh-badges">
-          <span class="stp b" id="shStPill">제로페이 결제</span>
-        </div>
-        <div class="sh-name" id="shName">-</div>
-      </div>
+    <div class="sh-hero">
+      <img id="shImg" alt="">
+      <span class="sh-thumbtag">대표 이미지</span>
+      <button class="sh-back" id="shBack" type="button" aria-label="목록으로 돌아가기">← 목록</button>
       <button class="sh-close" id="shClose" type="button" aria-label="닫기">✕</button>
     </div>
-    <div class="sh-meta" id="shMeta">
-      <span class="mtxt" id="shMetaTxt">-</span><span class="mdot" id="shStarDot" aria-hidden="true" hidden>·</span><span class="sh-starmeta" id="shMetaStar" hidden>★ 4.5 (3)</span><span class="mdot" aria-hidden="true">·</span><a class="sh-walk-link" id="shNaver" href="#" target="_blank" rel="noopener" aria-label="네이버 지도로 도보 길찾기">길찾기 ↗</a>
+    <div class="sh-head">
+      <div class="sh-badges">
+        <span class="stp b" id="shStPill">제로페이 결제</span>
+        <span class="sh-starmeta" id="shMetaStar" hidden>★ 4.5 (3)</span>
+      </div>
+      <div class="sh-name" id="shName">-</div>
+      <div class="sh-meta" id="shMeta">
+        <span class="mtxt" id="shMetaTxt">-</span><span class="mdot" aria-hidden="true">·</span><a class="sh-walk-link" id="shNaver" href="#" target="_blank" rel="noopener" aria-label="네이버 지도로 도보 길찾기">길찾기 ↗</a>
+      </div>
     </div>
-    <div class="sh-grid">
-      <div class="sh-card" id="shMenuCard">
-        <div class="sh-k">대표 메뉴</div>
+    <div class="sh-facts">
+      <div class="sh-fact" id="shMenuCard">
         <div class="sh-menu-list" id="shMenu"><div class="mrow"><span class="unreg">미등록</span></div></div>
         <div class="sh-subnote" id="shMenuNote" hidden></div>
       </div>
-      <div class="sh-card" id="shHoursCard">
-        <div class="sh-k">영업시간</div>
-        <div class="sh-hours"><span class="sh-hrs unreg" id="shHoursText">미등록</span></div>
+      <div class="sh-fact" id="shHoursCard">
+        <div class="sh-hours"><span class="sh-hrs unreg" id="shHoursText">미등록</span><span class="sh-check" id="shHoursChecked" hidden>2026.12 확인</span></div>
         <div class="hpills" id="shHoursPills" hidden></div>
         <div class="sh-note" id="shHoursNote" hidden></div>
-        <div class="sh-check" id="shHoursChecked" hidden>2026.12 확인</div>
       </div>
-      <div class="sh-card" id="shRateCard">
-        <div class="sh-k"><span>내 별점</span><span class="sh-kr none" id="shRateAvg">첫 별점을 남겨 주세요</span></div>
-        <div class="stars" id="shStars" role="group" aria-label="내 별점">
-          <button class="star" type="button" data-score="1" aria-label="별점 1점" aria-pressed="false">★</button>
-          <button class="star" type="button" data-score="2" aria-label="별점 2점" aria-pressed="false">★</button>
-          <button class="star" type="button" data-score="3" aria-label="별점 3점" aria-pressed="false">★</button>
-          <button class="star" type="button" data-score="4" aria-label="별점 4점" aria-pressed="false">★</button>
-          <button class="star" type="button" data-score="5" aria-label="별점 5점" aria-pressed="false">★</button>
-        </div>
+    </div>
+    <div class="sh-ratebar">
+      <div class="stars" id="shStars" role="group" aria-label="내 별점">
+        <button class="star" type="button" data-score="1" aria-label="별점 1점" aria-pressed="false">★</button>
+        <button class="star" type="button" data-score="2" aria-label="별점 2점" aria-pressed="false">★</button>
+        <button class="star" type="button" data-score="3" aria-label="별점 3점" aria-pressed="false">★</button>
+        <button class="star" type="button" data-score="4" aria-label="별점 4점" aria-pressed="false">★</button>
+        <button class="star" type="button" data-score="5" aria-label="별점 5점" aria-pressed="false">★</button>
       </div>
-      <div class="sh-card" id="shRevCard">
-        <div class="sh-k"><span>한 줄 후기</span><span class="sh-kr" id="shRevCount"></span></div>
-        <div class="revform">
-          <input class="sh-field" id="shRevInput" type="text" maxlength="120" placeholder="한 줄 후기 남기기" autocomplete="off" enterkeyhint="done" aria-label="한 줄 후기">
-          <button class="sh-minibtn" id="shRevSubmit" type="button">등록</button>
-        </div>
-        <div class="revlist" id="shRevList"></div>
+      <div class="revform">
+        <input class="sh-field" id="shRevInput" type="text" maxlength="120" placeholder="한 줄 후기" autocomplete="off" enterkeyhint="done" aria-label="한 줄 후기">
+        <button class="sh-minibtn" id="shRevSubmit" type="button">등록</button>
       </div>
+    </div>
+    <div class="sh-revs" id="shRevBox">
+      <div class="revcount" id="shRevCount" hidden></div>
+      <div class="revlist" id="shRevList"></div>
     </div>
     <div class="sh-verdict">
       <button class="vb g" data-v="g" type="button">됨</button>
       <button class="vb r" data-v="r" type="button">안 됨</button>
       <button class="vb c" data-v="closed" type="button">문 닫음</button>
     </div>
-    <div class="sh-micro" id="shMicro">가까운 25곳 메뉴·영업시간 반영(2026.12 기준) · 변동될 수 있어요</div>
+    <div class="sh-micro" id="shMicro">가까운 25곳 실제 정보(2026.12 확인) · 변동될 수 있어요</div>
+   </div>
   </section>
 
   <div class="toast" id="toast"></div>
