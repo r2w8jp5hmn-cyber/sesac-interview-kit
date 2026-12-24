@@ -1129,16 +1129,37 @@
     applyFilters();
     toast('캠퍼스 기준 거리로 돌아왔어요');
   }
+  var gpsReqSeq = 0;
   $('#gpsBtn').addEventListener('click', function(){
-    if (S.gps) { clearGPS(); return; }
+    if (S.gps) { gpsReqSeq++; clearGPS(); return; }
     if (!navigator.geolocation) { toast('이 브라우저는 내 위치를 지원하지 않아요'); return; }
-    toast('내 위치를 확인하는 중…');
-    navigator.geolocation.getCurrentPosition(function(pos){
+    var seq = ++gpsReqSeq;
+    function onSuccess(pos){
+      if (seq !== gpsReqSeq || S.gps) return;
       activateGPS(pos.coords.latitude, pos.coords.longitude);
       toast('내 위치 기준으로 거리를 계산했어요');
-    }, function(){
-      toast('위치 권한이 없어 내 위치를 쓸 수 없어요');
-    }, {enableHighAccuracy: true, timeout: 8000, maximumAge: 30000});
+    }
+    function onFinalError(err){
+      if (seq !== gpsReqSeq) return;
+      var code = err && err.code;
+      var msg = code === 1 ? '위치 권한이 꺼져 있어요 · 설정에서 허용해 주세요'
+              : code === 2 ? '현재 위치를 찾을 수 없어요 · 잠시 후 다시 눌러주세요'
+              : code === 3 ? '위치를 찾는 데 시간이 오래 걸려요 · 다시 눌러주세요'
+              : '위치를 가져오지 못했어요 · 잠시 후 다시 눌러주세요';
+      toast(msg);
+    }
+    function onFirstError(err){
+      if (seq !== gpsReqSeq) return;
+      var code = err && err.code;
+      if (code === 1) { onFinalError(err); return; }
+      if (code === 2 || code === 3) {
+        navigator.geolocation.getCurrentPosition(onSuccess, onFinalError, {enableHighAccuracy: false, timeout: 10000, maximumAge: 60000});
+        return;
+      }
+      onFinalError(err);
+    }
+    toast('내 위치를 확인하는 중…');
+    navigator.geolocation.getCurrentPosition(onSuccess, onFirstError, {enableHighAccuracy: true, timeout: 8000, maximumAge: 30000});
   });
 
   /* ---------- in-map random (탭 없이 지도 위에서 바로) ---------- */
