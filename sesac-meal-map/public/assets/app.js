@@ -584,8 +584,12 @@
   peekCapEl.addEventListener('pointerup', peekDragEnd);
   peekCapEl.addEventListener('pointercancel', peekDragEnd);
   window.addEventListener('resize', function(){
+    if (map) map.resize();
     if (peekDrag.active) return;
     applyPeekState(S.peek, false);
+  });
+  window.addEventListener('orientationchange', function(){
+    setTimeout(function(){ if (map) map.resize(); }, 60);
   });
 
   $('#peekList').addEventListener('click', function(e){
