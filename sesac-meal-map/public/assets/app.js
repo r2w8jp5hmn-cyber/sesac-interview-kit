@@ -348,16 +348,17 @@
      · symbol-sort-key 는 작을수록 배치 우선: 랜덤 강조(-1000) → 선택(-500) → 🟢 0 → 🔵 100 → 🟡 200 → 🔴 300 + 거리(m)*0.1
      · '외 N곳' 클러스터·HTML 마커·실측 충돌회피는 v4에서 전부 제거 */
   var STORE_SRC = 'stores-src', CAMPUS_SRC = 'campus-src';
-  var SUB_INK = 'rgba(93,100,112,0.86)';
+  /* v10 Cool Gray 지도: 저채도 매트 점 + 짙은 먹색 계열 매장명(상태별 고유 색은 점이 맡고 글자는 또렷하게) */
+  var SUB_INK = '#5D6470';
   function dotColorExpr(){
     return ['match', ['get', 'status'],
-      'g', 'rgba(47,115,85,0.62)', 'b', 'rgba(37,99,235,0.56)',
-      'y', 'rgba(196,146,36,0.56)', 'r', 'rgba(191,64,56,0.60)', 'rgba(37,99,235,0.56)'];
+      'g', 'rgba(72,121,96,0.82)', 'b', 'rgba(64,98,140,0.80)',
+      'y', 'rgba(160,128,66,0.80)', 'r', 'rgba(150,72,68,0.80)', 'rgba(64,98,140,0.80)'];
   }
   function inkColorExpr(){
     return ['match', ['get', 'status'],
-      'g', 'rgba(28,94,54,0.88)', 'b', 'rgba(27,76,145,0.86)',
-      'y', 'rgba(128,92,16,0.86)', 'r', 'rgba(143,38,41,0.86)', 'rgba(27,76,145,0.86)'];
+      'g', '#264D3B', 'b', '#264166',
+      'y', '#5A4628', 'r', '#6E2C2C', '#1F242B'];
   }
   function isFlag(v){ return ['==', ['get', v], 1]; }
 
@@ -445,8 +446,8 @@
         },
         paint: {
           'text-color': inkColorExpr(),
-          'text-halo-color': '#FFFFFF',
-          'text-halo-width': ['case', isFlag('hot'), 2.6, isFlag('sel'), 2.3, 2],
+          'text-halo-color': 'rgba(255,255,255,0.96)',
+          'text-halo-width': ['case', isFlag('hot'), 2.8, isFlag('sel'), 2.5, 2.2],
           'text-halo-blur': 0
         }});
     }
@@ -1284,6 +1285,8 @@
       gpsMarkerObj.setLngLat([lon, lat]);
     }
     gpsEl.querySelector('.gpslabel').textContent = '내 위치';
+    /* 캠퍼스 가까이에 있으면 '내 위치' 알약을 숨겨 주변 매장명을 가리지 않는다(점·펄스만) */
+    gpsEl.classList.toggle('near', hav(lat, lon, CAMPUS.lat, CAMPUS.lon) < 150);
     var btn = $('#gpsBtn');
     btn.classList.add('on');
     btn.setAttribute('aria-pressed', 'true');
