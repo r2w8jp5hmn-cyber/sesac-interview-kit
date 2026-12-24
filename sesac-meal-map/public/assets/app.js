@@ -185,8 +185,10 @@
   /* ---------- 네이티브 GeoJSON 레이어(v4): 점(circle) + 라벨(symbol) ----------
      · 모든 활성 매장 점은 항상 렌더(충돌로 사라지지 않음) — circle 레이어는 절대 숨지 않는다
      · 라벨은 같은 GeoJSON 포인트에 바인딩된 symbol 레이어 → 점과 라벨이 구조적으로 분리될 수 없다
-     · v5: 충돌로 라벨을 숨기지 않는다(text-allow-overlap:true + text-ignore-placement:true + text-padding:0) —
-       모든 활성 점이 제 이름을 100% 표시, 겹침은 흰 halo 2px로 읽기 좋게 유지(팬/줌 중 JS 재배치 없음, 60fps)
+     · v6: 네이티브 충돌 회피 + 4방향 자동 회피(text-allow-overlap:false, text-ignore-placement:false, text-padding:0,
+       text-optional:true, text-variable-anchor:['top','bottom','left','right'], text-radial-offset:0.55, text-max-width:7.5,
+       text-justify:'auto') — GPU가 아래→위→왼쪽→오른쪽 순으로 자리를 찾고, 4방향 모두 겹치면 그 라벨만 숨긴다(겹치는 글자 0)
+     · symbol-sort-key 는 작을수록 배치 우선: 랜덤 강조(-1000) → 선택(-500) → 🟢 0 → 🔵 100 → 🟡 200 → 🔴 300 + 거리(m)*0.1
      · '외 N곳' 클러스터·HTML 마커·실측 충돌회피는 v4에서 전부 제거 */
   var STORE_SRC = 'stores-src', CAMPUS_SRC = 'campus-src';
   var SUB_INK = 'rgba(93,100,112,0.86)';
@@ -202,26 +204,16 @@
   }
   function isFlag(v){ return ['==', ['get', v], 1]; }
 
-  var nearestId = null;
-  function computeNearest(){
-    var best = null, bd = Infinity;
-    for (var i = 0; i < PLACES.length; i++) {
-      var p = PLACES[i];
-      if (!pass(p)) continue;
-      var d = distOf(p);
-      if (d < bd) { bd = d; best = p.id; }
-    }
-    nearestId = best;
-  }
-  function isPicked(p){ return p.id === S.sel || p.id === S.hot; }
+  /* v6: MapLibre symbol-sort-key 는 작을수록 먼저 배치된다(우선권).
+     랜덤 강조(-1000) → 선택(-500) → 🟢 0 → 🔵 100 → 🟡 200 → 🔴 300 + 거리(m)*0.1 (가까운 매장이 항상 먼저)
+     거리 항은 최대 50(500m)이라 등급 경계(100 간격)를 절대 넘지 않는다 */
   function rankOf(p){
-    if (isPicked(p)) return -2;                           /* 선택/랜덤 강조 핀은 라벨 최우선 */
-    if (p.id === nearestId) return -1;                    /* 출발점에 가장 가까운 1곳(원미갈비 등) */
+    if (p.id === S.hot) return -1000;                     /* 랜덤 뽑기 강조 핀 최우선 */
+    if (p.id === S.sel) return -500;                      /* 탭해서 선택한 매장 차순위 */
     var st = STATUS_RANK[p.status] == null ? 9 : STATUS_RANK[p.status];
-    return st * 10 + distOf(p) / 10000;                   /* 🟢 검증 → 🔵 제로페이 → 🟡 가맹점 → 🔴 거절, 같은 등급은 가까운 순 */
+    return st * 100 + distOf(p) * 0.1;                    /* 🟢 검증 → 🔵 제로페이 → 🟡 가맹점 → 🔴 거절, 같은 등급은 가까운 순 */
   }
   function storesGeoJSON(){
-    computeNearest();
     var feats = [];
     PLACES.forEach(function(p){
       if (!pass(p)) return;
@@ -283,11 +275,13 @@
           'text-size': ['case', isFlag('hot'), 13, isFlag('sel'), 12.6, 11.5],
           'text-line-height': 1.12,
           'text-letter-spacing': -0.02,
-          'text-max-width': 24,
-          'text-anchor': 'top',
-          'text-offset': [0, 0.55],
-          'text-allow-overlap': true,
-          'text-ignore-placement': true,
+          'text-max-width': 7.5,
+          'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
+          'text-radial-offset': 0.55,
+          'text-justify': 'auto',
+          'text-allow-overlap': false,
+          'text-ignore-placement': false,
+          'text-optional': true,
           'text-padding': 0,
           'text-rotation-alignment': 'viewport',
           'text-pitch-alignment': 'viewport'
@@ -309,7 +303,7 @@
           'text-anchor': 'left',
           'text-offset': [0.65, 0],
           'text-allow-overlap': true,
-          'text-ignore-placement': true,
+          'text-ignore-placement': false,
           'text-padding': 0,
           'text-rotation-alignment': 'viewport',
           'text-pitch-alignment': 'viewport'
