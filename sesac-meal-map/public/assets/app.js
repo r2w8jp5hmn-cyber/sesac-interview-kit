@@ -29,14 +29,14 @@
   var appEl = document.getElementById('app');
 
   var CAMPUS = null, CATS = [], PLACES = [], BYID = new Map();
-  var markerEls = {}, markerObjs = {}, campusEl = null, gpsMarkerObj = null, gpsEl = null;
-  var map = null, booted = false, layoutRaf = null, lastZoomBucket = null;
+  var gpsMarkerObj = null, gpsEl = null, hotEl = null, hotMarkerObj = null, hotRingId = null;
+  var map = null, booted = false, lastZoomBucket = null, dataSeq = 0;
 
   var S = {
     f: {dist:500, cat:null, q:'', qRaw:''},     /* 기본 반경 500m (점심 1시간 기준) */
     show: {g:true, b:true, y:false, r:false},   /* 실서비스 기본 노출: 🟢·🔵 */
     sort: 'dist',
-    sel: null, hot: null, peek: false, cluster: null,
+    sel: null, hot: null, peek: false,
     gps: null, v: null, writing: false
   };
   window.__mealState = S;
@@ -139,14 +139,15 @@
       center: [CAMPUS.lon, CAMPUS.lat],
       zoom: 16,
       minZoom: 15,
-      maxZoom: 17,
+      maxZoom: 18,
       attributionControl: false,
       dragRotate: false,
       pitchWithRotate: false,
       touchPitch: false,
       scrollZoom: false,
       fadeDuration: 0,
-      renderWorldCopies: false
+      renderWorldCopies: false,
+      localIdeographFontFamily: "'Apple SD Gothic Neo','Pretendard','Noto Sans KR',sans-serif"
     });
     window.__mealMap = map;
     window.__mapIdle = false;
@@ -155,17 +156,10 @@
     map.touchZoomRotate.disableRotation();
 
     map.on('movestart', function(){ window.__mapIdle = false; });
-    // 라벨 충돌·'외 N곳' 재계산은 오직 줌이 바뀔 때(0.25단계/줌 종료)만 — 일반 팬(move/moveend)에서는 절대 다시 배치하지 않는다
+    // v4: 라벨 배치·충돌 회피는 네이티브 symbol 레이어가 GPU에서 처리한다(줌/팬마다 JS 재배치 없음)
     map.on('moveend', function(){ zoomClass(); });
-    map.on('zoom', function(){
-      var b = Math.round(map.getZoom() * 4);
-      if (b !== lastZoomBucket) { lastZoomBucket = b; zoomClass(); scheduleLayout(); }
-    });
-    map.on('zoomend', function(){
-      lastZoomBucket = Math.round(map.getZoom() * 4);
-      zoomClass();
-      scheduleLayout();
-    });
+    map.on('zoom', function(){ zoomClass(); });
+    map.on('zoomend', function(){ zoomClass(); });
     map.on('idle', function(){ window.__mapIdle = true; window.__mapIdleSeq += 1; });
     map.on('error', function(e){ console.error('map error: ' + (e && e.error ? e.error.message : e)); });
     map.on('rotate', syncCompass);
@@ -182,141 +176,31 @@
     map.jumpTo({center: [c[0], c[1]], zoom: z});
   }
 
-  function pinHtml(p){
-    var aria = p.name + ', ' + p.cat + ', ' + ST[p.status].t;
-    return '<div class="lpin ' + p.status + '" data-id="' + p.id + '" role="button" aria-label="' + esc(aria) + '">' +
-             '<span class="pdot" aria-hidden="true"></span>' +
-             '<span class="ptxt">' +
-               '<span class="nmrow"><span class="nm">' + esc(p.short) + '</span><span class="more"></span></span>' +
-               '<span class="sub">' + esc(p.cshort) + '</span>' +
-             '</span>' +
-           '</div>' +
-           '<div class="ldot ' + p.status + '" data-id="' + p.id + '" aria-hidden="true"></div>';
-  }
-  function sigOf(p){ return [p.status, p.short, p.cshort, p.name, p.cat].join('|'); }
-
-  function addMarker(p){
-    var el = document.createElement('div');
-    el.className = 'pinwrap is-off';
-    el.style.width = '0'; el.style.height = '0'; el.style.overflow = 'visible';
-    el.innerHTML = pinHtml(p);
-    el.dataset.sig = sigOf(p);
-    el.addEventListener('click', function(e){ e.stopPropagation(); pinTap(p.id); });
-    var mk = new maplibregl.Marker({element: el, anchor: 'center'}).setLngLat([p.lon, p.lat]).addTo(map);
-    markerEls[p.id] = el;
-    markerObjs[p.id] = mk;
-  }
-  function addMarkers(){
-    PLACES.forEach(function(p){ addMarker(p); });
-    campusEl = document.createElement('div');
-    campusEl.className = 'campuswrap';
-    campusEl.style.width = '0'; campusEl.style.height = '0'; campusEl.style.overflow = 'visible';
-    campusEl.style.zIndex = '900';
-    campusEl.innerHTML = '<div class="campus"><span class="cd"></span><span class="cl">' + esc(campusShort(CAMPUS.name)) + '</span></div>';
-    new maplibregl.Marker({element: campusEl, anchor: 'center'}).setLngLat([CAMPUS.lon, CAMPUS.lat]).addTo(map);
-  }
-  function syncMarkers(){
-    var seen = {};
-    PLACES.forEach(function(p){
-      seen[p.id] = true;
-      var el = markerEls[p.id];
-      if (!el) { addMarker(p); return; }
-      if (el.dataset.sig !== sigOf(p)) {
-        el.innerHTML = pinHtml(p);
-        el.dataset.sig = sigOf(p);
-      }
-      var mk = markerObjs[p.id];
-      if (mk) {
-        var ll = mk.getLngLat();
-        if (Math.abs(ll.lat - p.lat) > 1e-7 || Math.abs(ll.lng - p.lon) > 1e-7) mk.setLngLat([p.lon, p.lat]);
-      }
-    });
-    Object.keys(markerEls).forEach(function(id){
-      if (!seen[id]) {
-        if (markerObjs[id]) { markerObjs[id].remove(); delete markerObjs[id]; }
-        delete markerEls[id];
-      }
-    });
-  }
-
   function zoomClass(){
-    appEl.classList.toggle('zoomout', map.getZoom() <= 15.5);
+    var out = map.getZoom() <= 15.5;
+    appEl.classList.toggle('zoomout', out);
+    if (map.getLayer('campus-label')) map.setLayoutProperty('campus-label', 'visibility', out ? 'none' : 'visible');
   }
 
-  /* ---------- 색 라벨 핀: 실측 + 겹침 자동 회피 ---------- */
-  var SIZES = {};
-  var DOT_BOX = 14;
+  /* ---------- 네이티브 GeoJSON 레이어(v4): 점(circle) + 라벨(symbol) ----------
+     · 모든 활성 매장 점은 항상 렌더(충돌로 사라지지 않음) — circle 레이어는 절대 숨지 않는다
+     · 라벨은 같은 GeoJSON 포인트에 바인딩된 symbol 레이어 → 점과 라벨이 구조적으로 분리될 수 없다
+     · GPU 네이티브 충돌 회피(text-allow-overlap:false + text-optional:true) — 팬/줌 중 JS 재배치 없음, 60fps
+     · '외 N곳' 클러스터·HTML 마커·실측 충돌회피는 v4에서 전부 제거 */
+  var STORE_SRC = 'stores-src', CAMPUS_SRC = 'campus-src';
+  var SUB_INK = 'rgba(93,100,112,0.86)';
+  function dotColorExpr(){
+    return ['match', ['get', 'status'],
+      'g', 'rgba(47,115,85,0.62)', 'b', 'rgba(37,99,235,0.56)',
+      'y', 'rgba(196,146,36,0.56)', 'r', 'rgba(191,64,56,0.60)', 'rgba(37,99,235,0.56)'];
+  }
+  function inkColorExpr(){
+    return ['match', ['get', 'status'],
+      'g', 'rgba(28,94,54,0.88)', 'b', 'rgba(27,76,145,0.86)',
+      'y', 'rgba(128,92,16,0.86)', 'r', 'rgba(143,38,41,0.86)', 'rgba(27,76,145,0.86)'];
+  }
+  function isFlag(v){ return ['==', ['get', v], 1]; }
 
-  function measurePins(){
-    var touched = [];
-    PLACES.forEach(function(p){
-      var el = markerEls[p.id];
-      if (!el) return;
-      var pill = el.querySelector('.lpin');
-      var more = pill ? pill.querySelector('.more') : null;
-      var t = {id: p.id, el: el, pill: pill, more: more,
-               off: el.classList.contains('is-off'),
-               wasDisp: el.style.display,
-               wasCls: pill ? pill.className : null,
-               wasMore: more ? more.textContent : null};
-      touched.push(t);
-      if (pill) pill.className = 'lpin ' + p.status;   // scale(1.12) 등 강조 상태를 뺀 원래 크기로 실측
-      if (more) more.textContent = '';                 // '외 N곳' 접미사도 빼고 기본 라벨 폭만 측정
-      if (t.wasDisp === 'none' || t.off) {
-        el.style.setProperty('display', 'block', 'important');
-        el.classList.remove('is-off');
-      }
-    });
-    touched.forEach(function(t){
-      if (!t.pill) return;
-      var txt = t.pill.querySelector('.ptxt');   // 앵커(점) 기준으로 글자 블록만 따로 실측
-      if (!txt) return;
-      var r = txt.getBoundingClientRect();
-      var w = Math.ceil(r.width), h = Math.ceil(r.height);
-      if (w > 0 && h > 0) SIZES[t.id] = {w:w, h:h};
-    });
-    touched.forEach(function(t){
-      if (t.pill && t.wasCls != null) t.pill.className = t.wasCls;
-      if (t.more && t.wasMore != null) t.more.textContent = t.wasMore;
-      t.el.style.display = t.wasDisp;
-      if (t.off) t.el.classList.add('is-off');
-    });
-  }
-
-  function rectsHit(a, b){
-    return a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1;
-  }
-  function boxOf(el, mapR, pad){
-    if (!el) return null;
-    var cs = window.getComputedStyle(el);
-    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) return null;
-    var r = el.getBoundingClientRect();
-    if (r.width < 0.5 || r.height < 0.5) return null;
-    if (r.right < mapR.left || r.left > mapR.right || r.bottom < mapR.top || r.top > mapR.bottom) return null;
-    return {x1: r.left - mapR.left - pad, y1: r.top - mapR.top - pad, x2: r.right - mapR.left + pad, y2: r.bottom - mapR.top + pad};
-  }
-  function mapObstacles(mapR){
-    var out = [];
-    var push = function(el, pad){ var b = boxOf(el, mapR, pad); if (b) out.push(b); };
-    push($('.hdr'), 0);
-    push($('.osm'), 2);
-    push($('#peek'), 0);
-    push($('.campus .cl'), 3);
-    push($('.campus .cd'), 2);
-    push($('.mapctl'), 3);
-    push($('.gpsdot'), 2);
-    push($('.gpslabel'), 2);
-    if (appEl.classList.contains('sheet-open')) push($('#sheet'), 0);
-    return out;
-  }
-
-  function isPicked(p){ return p.id === S.sel || p.id === S.hot; }
-  function pinCls(p){
-    var extra = '';
-    if (isPicked(p)) extra += ' sel';
-    if (p.id === S.hot) extra += ' hot';
-    return extra;
-  }
   var nearestId = null;
   function computeNearest(){
     var best = null, bd = Infinity;
@@ -328,218 +212,165 @@
     }
     nearestId = best;
   }
-  function pinRank(p){
-    if (isPicked(p)) return -1;                           // 선택/랜덤 강조 핀은 항상 펼친 라벨
-    if (p.id === nearestId) return -0.5;                  // 출발점에 가장 가까운 1곳(원미갈비 등)은 항상 상호 노출
+  function isPicked(p){ return p.id === S.sel || p.id === S.hot; }
+  function rankOf(p){
+    if (isPicked(p)) return -2;                           /* 선택/랜덤 강조 핀은 라벨 최우선 */
+    if (p.id === nearestId) return -1;                    /* 출발점에 가장 가까운 1곳(원미갈비 등) */
     var st = STATUS_RANK[p.status] == null ? 9 : STATUS_RANK[p.status];
-    return st * 10 + distOf(p) / 10000;                    // 🟢 검증 → 🔵 제로페이 → 🟡 가맹점 → 🔴 거절, 같은 등급이면 가까운 순
+    return st * 10 + distOf(p) / 10000;                   /* 🟢 검증 → 🔵 제로페이 → 🟡 가맹점 → 🔴 거절, 같은 등급은 가까운 순 */
   }
-
-  /* ---------- 점은 전부 그리고(생략 없음), 충돌 회피는 라벨만 + 흡수된 점은 대표 라벨에 '외 N곳'으로 묶는다 ---------- */
-  var CLUSTERS = {};       // 대표 매장 id → {ids:[라벨이 접힌 주변 매장 id…]}
-  var CLUSTER_R = 44;      // 대표 라벨 충돌 영역에서 흡수할 반경(px)
-  var suffixCtx = null;
-  function suffixText(n){ return '외 ' + n + '곳'; }
-  function suffixWidthPx(n){
-    if (!suffixCtx) {
-      try {
-        var cv = document.createElement('canvas');
-        suffixCtx = cv.getContext('2d');
-        suffixCtx.font = '500 9.5px ' + (getComputedStyle(document.body).fontFamily || 'sans-serif');
-      } catch (e) { suffixCtx = null; }
-    }
-    var text = suffixText(n);
-    var w = suffixCtx ? suffixCtx.measureText(text).width : (text.length * 5.4);
-    return Math.ceil(w) + 4;   // .nmrow gap 3px + 여유 1px
-  }
-  function ptToBoxDist(pt, b){
-    var dx = Math.max(b.x1 - pt.x, 0, pt.x - b.x2);
-    var dy = Math.max(b.y1 - pt.y, 0, pt.y - b.y2);
-    return Math.sqrt(dx * dx + dy * dy);
-  }
-  /* 앵커(pt) 기준 라벨 박스: 점 중심 pt 에서 위로 DOT_HALF, 아래로 LABEL_TOP+글자높이.
-     모든 활성 매장은 'full'(라벨 펾침) 또는 'dot'(점만 — 절대 숨기지 않음) 중 하나다. */
-  var DOT_HALF = 5.5;   /* 8px 점 + 1.5px 흰 테두리 반지름 */
-  var LABEL_TOP = 8;    /* 점 중심에서 글자 블록 top 까지 */
-  function placeLabels(items, W, obs, extraW){
-    var placed = [], res = {}, boxById = {}, shiftX = {};
-    items.forEach(function(it){
-      var p = it.p, pt = it.pt;
-      var sz = SIZES[p.id] || {w: 84, h: 30};    /* 글자 블록(ptxt) 실측 크기 */
-      var isSel = isPicked(p);
-      var scale = isSel ? 1.12 : 1;
-      var tw = sz.w + (extraW[p.id] || 0);
-      var th = sz.h;
-      var halfW = Math.max(tw, DOT_HALF * 2) / 2;
-      var gap = isSel ? 7 : 4;   /* 흰 테두리(halo) 여유까지 포함한 충돌 여백 */
-      // 좌우 끝에 걸린 라벨은 글자 블록만 안쪽으로 밀어 넣는다 — 점(앵커)은 제자리(±0.1px) 고정
-      var left = pt.x - halfW * scale, right = pt.x + halfW * scale;
-      var sdx = 0;
-      if (left < 2) sdx = 2 - left;
-      else if (right > W - 2) sdx = (W - 2) - right;
-      if (sdx) shiftX[p.id] = sdx;
-      var pill = {
-        x1: left + sdx - gap,
-        y1: pt.y - DOT_HALF * scale - gap,
-        x2: right + sdx + gap,
-        y2: pt.y + (LABEL_TOP + th) * scale + gap
-      };
-      var ok = true;
-      if (!isSel) for (var i = 0; i < obs.length; i++) { if (rectsHit(pill, obs[i])) { ok = false; break; } }
-      if (ok) for (var j = 0; j < placed.length; j++) { if (rectsHit(pill, placed[j].box)) { ok = false; break; } }
-      if (ok) {
-        res[p.id] = 'full';
-        placed.push({box: pill, id: p.id});
-        boxById[p.id] = pill;
-      } else {
-        res[p.id] = 'dot';       // 라벨만 접힘 — 점은 언제나 제자리 그대로 그린다(절대 생략하지 않음)
-      }
-    });
-    return {res: res, boxById: boxById, shiftX: shiftX};
-  }
-  function groupDots(items, passRes){
-    var reps = [];
-    items.forEach(function(it){ if (passRes.res[it.p.id] === 'full') reps.push(it); });
-    var groups = {};
-    items.forEach(function(it){
-      if (passRes.res[it.p.id] !== 'dot') return;
-      var best = null, bestD = CLUSTER_R + 0.001;
-      for (var i = 0; i < reps.length; i++) {
-        var b = passRes.boxById[reps[i].p.id];
-        if (!b) continue;
-        var d = ptToBoxDist(it.pt, b);
-        if (d < bestD) { bestD = d; best = reps[i].p; }
-      }
-      if (best) (groups[best.id] = groups[best.id] || []).push(it.p.id);
-    });
-    return groups;
-  }
-  function sameExtra(a, b){
-    var ka = Object.keys(a), kb = Object.keys(b);
-    if (ka.length !== kb.length) return false;
-    for (var i = 0; i < ka.length; i++) if (a[ka[i]] !== b[ka[i]]) return false;
-    return true;
-  }
-
-  function layoutPins(){
-    var mapR = mapEl.getBoundingClientRect();
-    var W = mapR.width, H = mapR.height;
-    if (!W || !H) return;
-    var z = map.getZoom();
-    // 출발점 배지: 캠퍼스 라벨은 점 오른쪽 고정. 오른쪽 끝에 실제로 걸릴 때만 왼쪽으로 뒤집는다(장애물 계산 전에)
-    if (campusEl && CAMPUS) {
-      var cpt = map.project([CAMPUS.lon, CAMPUS.lat]);
-      var cc = campusEl.querySelector('.campus');
-      var cl = campusEl.querySelector('.cl');
-      if (cc) {
-        var clW = (cl && cl.offsetParent !== null) ? cl.getBoundingClientRect().width : 0;
-        cc.classList.toggle('flip', !!clW && (cpt.x + 12 + clW > W - 4));
-      }
-    }
-    if (gpsEl && S.gps) {
-      var gpt = map.project([S.gps.lon, S.gps.lat]);
-      gpsEl.classList.toggle('flip', gpt.x > W - 120);
-    }
-    var obs = mapObstacles(mapR);
-
+  function storesGeoJSON(){
     computeNearest();
-    var items = [];
+    var feats = [];
     PLACES.forEach(function(p){
       if (!pass(p)) return;
-      var el = markerEls[p.id];
-      if (!el || el.style.display === 'none') return;
-      items.push({p:p, el:el, pt: map.project([p.lon, p.lat])});
-    });
-    items.sort(function(a, b){ return pinRank(a.p) - pinRank(b.p); });
-
-    // 1차: 라벨 배치 → 라벨이 접힌 점을 대표 라벨에 묶고('외 N곳') → 늘어난 폭으로 재배치(수렴까지 최대 8회, 진동 시 최대폭 고정)
-    var extraW = {};
-    var passRes = placeLabels(items, W, obs, extraW);
-    var groups = groupDots(items, passRes);
-    var seenW = {}, converged = false;
-    for (var iter = 0; iter < 8; iter++) {
-      var nextW = {};
-      Object.keys(groups).forEach(function(id){ var n = groups[id].length; if (n > 0) nextW[id] = suffixWidthPx(n); });
-      if (sameExtra(nextW, extraW)) { converged = true; break; }
-      var wsig = JSON.stringify(nextW);
-      if (seenW[wsig]) {                       // 두 상태를 오가면 더 큰 폭으로 고정해 한 번만 더 배치
-        var merged = {};
-        Object.keys(nextW).forEach(function(id){ merged[id] = nextW[id]; });
-        Object.keys(extraW).forEach(function(id){ merged[id] = Math.max(merged[id] || 0, extraW[id]); });
-        extraW = merged;
-        passRes = placeLabels(items, W, obs, extraW);
-        groups = groupDots(items, passRes);
-        break;                                  // 이후 안전 배치에서 표시 묶음 기준 폭을 max 로 반영
-      }
-      seenW[wsig] = true;
-      extraW = nextW;
-      passRes = placeLabels(items, W, obs, extraW);
-      groups = groupDots(items, passRes);
-    }
-    // 수렴하지 못했으면 표시될 묶음 기준 폭을 max 로 반영해 한 번 더 배치하고, 그 배치의 묶음을 그대로 표시
-    if (!converged) {
-      var lastW = {};
-      Object.keys(groups).forEach(function(id){ var n = groups[id].length; if (n > 0) lastW[id] = suffixWidthPx(n); });
-      Object.keys(lastW).forEach(function(id){ extraW[id] = Math.max(extraW[id] || 0, lastW[id]); });
-      passRes = placeLabels(items, W, obs, extraW);
-      groups = groupDots(items, passRes);
-    }
-    CLUSTERS = {};
-    Object.keys(groups).forEach(function(id){ CLUSTERS[id] = {ids: groups[id].slice()}; });
-
-    var res = passRes.res, shiftX = passRes.shiftX;
-    items.forEach(function(it){
-      var p = it.p, el = it.el, mode = res[p.id];
-      var full = mode === 'full';
-      el.classList.toggle('is-full', full);
-      el.classList.toggle('is-dot', mode === 'dot');
-      el.classList.toggle('is-off', false);
-      var pill = el.querySelector('.lpin'), dot = el.querySelector('.ldot');
-      if (pill) {
-        pill.className = 'lpin ' + p.status + pinCls(p);
-        var ptxt = pill.querySelector('.ptxt');
-        if (ptxt) ptxt.style.setProperty('--lx', (shiftX[p.id] || 0) + 'px');
-        var more = pill.querySelector('.more');
-        if (more) {
-          var grp = CLUSTERS[p.id];
-          var n = full && grp ? grp.ids.length : 0;
-          more.textContent = n > 0 ? suffixText(n) : '';
+      feats.push({
+        type: 'Feature',
+        id: p.id,
+        geometry: {type: 'Point', coordinates: [p.lon, p.lat]},
+        properties: {
+          id: p.id, name: p.short, catShort: p.cshort, status: p.status,
+          rank: rankOf(p),
+          hot: p.id === S.hot ? 1 : 0,
+          sel: p.id === S.sel ? 1 : 0
         }
-      }
-      if (dot) dot.className = 'ldot ' + p.status + (isPicked(p) ? ' sel' : '');
-      var base = full ? 2000 : 0;
-      if (isPicked(p)) base += 5000;
-      el.style.zIndex = base + Math.round(it.pt.y);
+      });
     });
-
-    window.__layoutCount = (window.__layoutCount || 0) + 1;
-    window.__layoutZoom = z;
-    window.__layoutCenter = map.getCenter().toArray();
-
-    var inViewIds = visiblePlaces().map(function(p){ return p.id; });
-    var stats = {zoom: z, full: [], dot: [], viewFull: [], viewDot: [], hot: null, sel: null, clusters: {}};
-    items.forEach(function(it){
-      var m = res[it.p.id];
-      if (m === 'full') stats.full.push(it.p.short);
-      else if (m === 'dot') stats.dot.push(it.p.short);
-      if (inViewIds.indexOf(it.p.id) >= 0) {
-        if (m === 'full') stats.viewFull.push(it.p.short);
-        else if (m === 'dot') stats.viewDot.push(it.p.short);
-      }
-      if (it.p.id === S.hot) stats.hot = {name: it.p.short, mode: m || 'off'};
-      if (it.p.id === S.sel) stats.sel = {name: it.p.short, mode: m || 'off'};
-    });
-    Object.keys(CLUSTERS).forEach(function(id){
-      var rp = BYID.get(Number(id));
-      stats.clusters[id] = {name: rp ? rp.short : String(id), ids: CLUSTERS[id].ids.slice(),
-        names: CLUSTERS[id].ids.map(function(i){ var q = BYID.get(i); return q ? q.name : String(i); })};
-    });
-    window.__mealLayout = stats;
+    return {type: 'FeatureCollection', features: feats};
   }
 
-  function scheduleLayout(){
-    if (layoutRaf) return;
-    layoutRaf = requestAnimationFrame(function(){ layoutRaf = null; if (map) layoutPins(); });
+  function addMapLayers(){
+    if (!map.getSource(STORE_SRC)) {
+      map.addSource(STORE_SRC, {type: 'geojson', data: storesGeoJSON()});
+    }
+    if (!map.getSource(CAMPUS_SRC)) {
+      map.addSource(CAMPUS_SRC, {type: 'geojson', data: {type: 'FeatureCollection', features: CAMPUS ? [{
+        type: 'Feature', id: 0, properties: {name: campusShort(CAMPUS.name)},
+        geometry: {type: 'Point', coordinates: [CAMPUS.lon, CAMPUS.lat]}
+      }] : []}});
+    }
+    if (!map.getLayer('campus-dot')) {
+      map.addLayer({id: 'campus-dot', type: 'circle', source: CAMPUS_SRC,
+        paint: {'circle-radius': 5.5, 'circle-color': '#111111',
+                'circle-stroke-width': 2.2, 'circle-stroke-color': '#FFFFFF'}});
+    }
+    if (!map.getLayer('stores-hit')) {
+      /* 탭 영역 확대용 투명 원(점 4.5px는 손끝에 작다) — 화면에는 안 보임(circle-opacity 0) */
+      map.addLayer({id: 'stores-hit', type: 'circle', source: STORE_SRC,
+        paint: {'circle-radius': 15, 'circle-color': '#000000', 'circle-opacity': 0, 'circle-stroke-width': 0}});
+    }
+    if (!map.getLayer('stores-dots')) {
+      map.addLayer({id: 'stores-dots', type: 'circle', source: STORE_SRC,
+        paint: {
+          'circle-radius': ['case', isFlag('hot'), 6.5, isFlag('sel'), 5.5, 4.5],
+          'circle-color': dotColorExpr(),
+          'circle-stroke-width': ['case', isFlag('hot'), 2.2, isFlag('sel'), 2.0, 1.5],
+          'circle-stroke-color': ['case', isFlag('hot'), 'rgba(255,255,255,0.96)', 'rgba(255,255,255,0.92)'],
+          'circle-pitch-alignment': 'map'
+        }});
+    }
+    if (!map.getLayer('stores-labels')) {
+      map.addLayer({id: 'stores-labels', type: 'symbol', source: STORE_SRC,
+        layout: {
+          'symbol-sort-key': ['get', 'rank'],
+          'symbol-placement': 'point',
+          'text-field': ['format',
+            ['get', 'name'], {'font-scale': 1, 'text-font': ['literal', ['Noto Sans Bold']]},
+            '\n', {},
+            ['get', 'catShort'], {'font-scale': 0.86, 'text-font': ['literal', ['Noto Sans Regular']], 'text-color': SUB_INK}],
+          'text-font': ['Noto Sans Regular'],
+          'text-size': ['case', isFlag('hot'), 13, isFlag('sel'), 12.6, 11.5],
+          'text-line-height': 1.2,
+          'text-letter-spacing': -0.02,
+          'text-max-width': 24,
+          'text-anchor': 'top',
+          'text-offset': [0, 0.55],
+          'text-allow-overlap': false,
+          'text-optional': true,
+          'text-padding': 1,
+          'text-rotation-alignment': 'viewport',
+          'text-pitch-alignment': 'viewport'
+        },
+        paint: {
+          'text-color': inkColorExpr(),
+          'text-halo-color': '#FFFFFF',
+          'text-halo-width': ['case', isFlag('hot'), 2.4, isFlag('sel'), 2.1, 1.8],
+          'text-halo-blur': 0
+        }});
+    }
+    if (!map.getLayer('campus-label')) {
+      map.addLayer({id: 'campus-label', type: 'symbol', source: CAMPUS_SRC,
+        layout: {
+          'text-field': ['get', 'name'],
+          'text-font': ['Noto Sans Bold'],
+          'text-size': 10.5,
+          'text-letter-spacing': -0.01,
+          'text-anchor': 'left',
+          'text-offset': [0.65, 0],
+          'text-allow-overlap': false,
+          'text-optional': false,
+          'text-padding': 2,
+          'text-rotation-alignment': 'viewport',
+          'text-pitch-alignment': 'viewport'
+        },
+        paint: {
+          'text-color': 'rgba(17,17,17,0.72)',
+          'text-halo-color': '#FFFFFF',
+          'text-halo-width': 2.2,
+          'text-halo-blur': 0
+        }});
+    }
+    bindStoreEvents();
+  }
+
+  function bindStoreEvents(){
+    var hitLayers = ['stores-hit', 'stores-dots', 'stores-labels'];
+    hitLayers.forEach(function(lid){
+      if (!map.getLayer(lid)) return;
+      map.on('click', lid, onStoreClick);
+      map.on('mouseenter', lid, function(){ map.getCanvas().style.cursor = 'pointer'; });
+      map.on('mouseleave', lid, function(e){
+        /* 레이어 3개가 겹쳐 있어 하나를 벗어나도 다른 레이어 위면 포인터 유지 */
+        if (!map.queryRenderedFeatures(e.point, {layers: hitLayers}).length) map.getCanvas().style.cursor = '';
+      });
+    });
+  }
+  function onStoreClick(e){
+    var f = e.features && e.features[0];
+    if (!f) return;
+    var id = Number(f.properties && f.properties.id);
+    if (!id) return;
+    if (S.sel === id && S.hot == null) return;      /* 같은 매장 재탭: 시트 유지 */
+    openSheet(id);
+  }
+
+  /* 랜덤 당첨 1곳만: 가벼운 HTML 발광 링(점·라벨 자체는 네이티브 레이어가 그린다) */
+  function showHotRing(p){
+    hideHotRing();
+    if (!p) return;
+    hotEl = document.createElement('div');
+    hotEl.className = 'hotring ' + p.status;
+    hotEl.style.width = '0'; hotEl.style.height = '0'; hotEl.style.overflow = 'visible';
+    hotEl.innerHTML = '<span class="hg"></span><span class="hp"></span>';
+    hotMarkerObj = new maplibregl.Marker({element: hotEl, anchor: 'center'}).setLngLat([p.lon, p.lat]).addTo(map);
+    hotRingId = p.id;
+  }
+  function hideHotRing(){
+    if (hotMarkerObj) { hotMarkerObj.remove(); hotMarkerObj = null; }
+    hotEl = null; hotRingId = null;
+  }
+
+  function syncPins(){
+    if (!map || !map.getSource(STORE_SRC)) return;
+    var fc = storesGeoJSON();
+    map.getSource(STORE_SRC).setData(fc);
+    dataSeq += 1;
+    window.__layoutCount = dataSeq;
+    window.__layoutZoom = map.getZoom();
+    window.__layoutCenter = map.getCenter().toArray();
+    var ids = [], names = [];
+    for (var i = 0; i < fc.features.length; i++) { ids.push(fc.features[i].properties.id); names.push(fc.features[i].properties.name); }
+    window.__mealLayout = {zoom: map.getZoom(), active: fc.features.length, ids: ids, names: names, sel: S.sel, hot: S.hot};
   }
 
   /* ---------- filters / counts ---------- */
@@ -586,46 +417,22 @@
     var rects = exclusionRects();
     return PLACES.filter(function(p){ return pass(p) && inView(p, rects); }).sort(sortCmp);
   }
-  /* 목록 = 현재 반경(300m/500m)·상태 칩·카테고리·검색어에 맞는 매장 전체 (화면 밖 매장도 탭하면 지도가 그곳으로 이동)
-     · '외 N곳' 클러스터를 탭한 동안에는 그 묶음(대표 + 흡수된 매장)만 모아 보여준다 */
+  /* 목록 = 현재 반경(300m/500m)·상태 칩·카테고리·검색어에 맞는 매장 전체 (화면 밖 매장도 탭하면 지도가 그곳으로 이동) */
   function listedPlaces(){
-    var list = PLACES.filter(pass);
-    if (S.cluster) {
-      var ids = S.cluster.ids;
-      var sub = list.filter(function(p){ return ids.indexOf(p.id) >= 0; });
-      if (sub.length) list = sub;
-      else S.cluster = null;      // 필터 변경으로 묶음이 전부 빠지면 클러스터 해제
-    }
-    return list.sort(sortCmp);
+    return PLACES.filter(pass).sort(sortCmp);
   }
 
   function applyFilters(){
     if (S.hot != null) {
       var hp = BYID.get(S.hot);
-      if (!hp || !pass(hp)) { S.hot = null; if (S.sel == null) clearRoute(); refreshPins(); }
+      if (!hp || !pass(hp)) { S.hot = null; hideHotRing(); if (S.sel == null) clearRoute(); }
     }
-    PLACES.forEach(function(p){
-      var el = markerEls[p.id];
-      if (!el) return;
-      var on = pass(p);
-      el.style.display = on ? '' : 'none';
-      el.style.pointerEvents = on ? '' : 'none';
-    });
     updateStatCounts();
     renderPeek();
-    scheduleLayout();
+    syncPins();                 // GeoJSON 소스 setData 한 번으로 점·라벨 즉시 갱신(GPU)
   }
 
-  function refreshPins(){
-    PLACES.forEach(function(p){
-      var el = markerEls[p.id];
-      if (!el) return;
-      var pill = el.querySelector('.lpin'), dot = el.querySelector('.ldot');
-      if (pill) pill.className = 'lpin ' + p.status + pinCls(p);
-      if (dot) dot.className = 'ldot ' + p.status + (isPicked(p) ? ' sel' : '');
-    });
-    scheduleLayout();
-  }
+  function refreshPins(){ syncPins(); }
 
   /* ---------- peek list ---------- */
   function rowHtml(p){
@@ -647,21 +454,12 @@
     '</div>';
   }
   function capText(n){
-    if (S.cluster) return n + '곳 모아보기';
     var parts = [];
     if (S.f.cat) parts.push(CAT_SHORT[S.f.cat] || S.f.cat);
     if (S.f.qRaw) parts.push("'" + S.f.qRaw + "' 검색");
     if (!parts.length) parts.push('전체');
     parts.push(n + '곳');
     return parts.join(' · ');
-  }
-  function syncClusterUI(){
-    var on = !!S.cluster;
-    appEl.classList.toggle('cluster-on', on);
-    var chip = $('#clusterChip');
-    if (!chip) return;
-    chip.hidden = !on;
-    if (on) $('#clusterChipTxt').textContent = S.cluster.short + ' 일대 ' + S.cluster.ids.length + '곳';
   }
   function syncPeekSize(){
     var first = peekListEl.querySelector('.row') || peekListEl.querySelector('.empty');
@@ -676,7 +474,6 @@
   function renderPeek(){
     var list = listedPlaces();
     for (var n = 0; n < 2; n++) {
-      syncClusterUI();
       $('#capText').textContent = capText(list.length);
       $('#peekList').innerHTML = list.length
         ? list.map(rowHtml).join('')
@@ -687,7 +484,6 @@
       if (same) break;
       list = again;
     }
-    syncClusterUI();
   }
   /* ---------- peek drawer: iOS식 손끝 드래그 (접힘 ≈102px ↔ 40vh, 위로 고무밴드 후 40vh 스냅) ---------- */
   var peekEl = $('#peek'), peekCapEl = $('#peekCap'), peekListEl = $('#peekList');
@@ -819,7 +615,6 @@
       S.sort = b.dataset.sort;
       renderTabs();
       renderPeek();
-      scheduleLayout();
       toast(S.sort === 'reco' ? '성공 매장 먼저 보여드려요' : '가까운 순으로 정렬했어요');
     } else if (b.dataset.dist) {
       S.f.dist = Number(b.dataset.dist);
@@ -908,8 +703,7 @@
   function openSheet(id){
     var p = BYID.get(id);
     if (!p) return;
-    if (S.hot !== id) S.hot = null;      // 다른 핀을 직접 열면 랜덤 강조는 해제
-    if (S.cluster) { S.cluster = null; syncClusterUI(); }
+    if (S.hot !== id) { S.hot = null; hideHotRing(); }      // 다른 핀을 직접 열면 랜덤 강조는 해제
     S.sel = id;
     hideToast();
     setPeek(false);
@@ -931,44 +725,16 @@
         duration: 0.5,
         essential: true
       });
-      scheduleLayout();
     });
   }
 
-  /* ---------- '외 N곳' 클러스터: 대표 핀 탭 → 40% 드로어에 그 묶음만 모아 보여주고, 칩 × 로 전체 목록 복귀 ---------- */
-  function pinTap(id){
-    var cl = CLUSTERS[id];
-    if (cl && cl.ids && cl.ids.length) { openCluster(id); return; }
-    openSheet(id);
-  }
-  function openCluster(repId){
-    var cl = CLUSTERS[repId];
-    var rep = BYID.get(repId);
-    if (!cl || !rep) { openSheet(repId); return; }
-    var ids = [repId].concat(cl.ids);
-    S.cluster = {repId: repId, name: rep.name, short: rep.short, ids: ids};
-    if (S.hot != null) S.hot = null;
-    S.sel = null;
-    hideToast();
-    clearRoute();
-    refreshPins();
-    renderPeek();
-    applyPeekState(true, true);      // 40% 드로어로 부드럽게 열고 그 묶음만 (대표 + 외 N곳)
-  }
-  function clearCluster(){
-    if (!S.cluster) return;
-    S.cluster = null;
-    renderPeek();
-    if (S.peek) applyPeekState(false, true);
-    scheduleLayout();
-  }
-  $('#clusterChip').addEventListener('click', function(e){ e.stopPropagation(); clearCluster(); });
   function closeSheet(){
     var had = (S.sel != null || S.hot != null);
     $('#sheet').classList.remove('open');
     $('#scrim').classList.remove('open');
     appEl.classList.remove('sheet-open');
     S.sel = null; S.hot = null;
+    hideHotRing();
     hideToast();
     clearRoute();
     refreshPins();
@@ -1141,6 +907,7 @@
   function clearHot(){
     if (S.hot == null) return;
     S.hot = null;
+    hideHotRing();
     if (S.sel == null) clearRoute();
     refreshPins();
   }
@@ -1149,8 +916,8 @@
     S.hot = p.id;
     setPeek(false);
     clearRoute();                     // 랜덤 뽑기는 점선 경로를 그리지 않는다
+    showHotRing(p);                   // 강조매장 1곳만 가벼운 HTML 발광 링
     refreshPins();
-    scheduleLayout();
     centerOnRandom(p);
     toast(p.short + ' · 탭해서 상세 보기', function(){ if (S.hot === p.id) openSheet(p.id); });
   }
@@ -1204,7 +971,7 @@
     map.addLayer({id:'route-dash-dark', type:'line', source:'route', layout:{'line-cap':'round','line-join':'round'}, paint:{'line-color':'#111111','line-width':2.2,'line-opacity':0.9,'line-dasharray':[1.4,2.2]}});
     map.addLayer({id:'route-dash-blue', type:'line', source:'route', layout:{'line-cap':'round','line-join':'round','visibility':'none'}, paint:{'line-color':'rgb(37,99,235)','line-width':2.2,'line-opacity':0.9,'line-dasharray':[1.4,2.2]}});
 
-    addMarkers();
+    addMapLayers();            // 네이티브 stores/campus 소스·레이어(점 circle + 라벨 symbol)
     renderTabs();
     updateStatCounts();
     applyFilters();            // peek 행을 먼저 채워 실제 peek 높이로 --peek-h 를 맞춘 뒤 지도 중심을 잡는다
@@ -1212,17 +979,14 @@
     centerOnCampus(16);
     zoomClass();
     syncCompass();
-    measurePins();
-    scheduleLayout();
     window.__mealLoaded = true;
     hideBoot();
     if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(function(){ syncChrome(); measurePins(); renderPeek(); scheduleLayout(); });
+      document.fonts.ready.then(function(){ syncChrome(); renderPeek(); });
     }
   }
 
   function syncAfterLoad(){
-    syncMarkers();
     renderTabs();
     applyFilters();
     if (S.hot != null) { var hp = BYID.get(S.hot); if (hp && pass(hp)) drawRoute(hp); }
@@ -1230,8 +994,6 @@
       var sp = BYID.get(S.sel);
       if (sp) renderSheet(sp); else closeSheet();
     }
-    measurePins();
-    scheduleLayout();
   }
 
   function start(){
@@ -1259,7 +1021,8 @@
     places: function(){ return PLACES; },
     map: function(){ return map; },
     byId: function(id){ return BYID.get(id); },
-    clusters: function(){ return CLUSTERS; },
+    storeSource: function(){ return map && map.getSource(STORE_SRC); },
+    hotRing: function(){ return hotEl; },
     visibleBandIds: function(){ return visiblePlaces().map(function(p){ return p.id; }); }
   };
 
