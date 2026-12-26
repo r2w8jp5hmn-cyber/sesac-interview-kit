@@ -68,9 +68,41 @@
   function reviewsOf(p){ return (p && p.rv) ? p.rv : []; }
   function fmtAvg(a){ return (Math.round(Number(a) * 10) / 10).toFixed(1); }
 
-  function shortName(name){
-    var s = String(name || '').replace(/\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim();
-    if (!s) s = String(name || '');
+  /* v14 지도 라벨용 축약명 — DB 원본 이름(p.name)은 절대 건드리지 않는다.
+     · 괄호 지점명 (독산점)·(가산점) 등 괄호 내용 제거
+     · 뒤쪽 지점 접미사 토큰(서울가산점·독산점·독산직영점·가산디지털점·금천점 등) 제거
+     · 앞뒤 수식어 토큰(불맛전문 등)과 매장 카테고리 글자(중복 표시 방지: 자작나무 카페 → 자작나무) 제거 */
+  var CAT_PARTS = {'한식':['한식'],'중식':['중식'],'일식':['일식'],'양식':['양식'],'분식·간편식':['분식','간편식','분식·간편식'],'치킨·피자':['치킨','피자','치킨·피자'],'주점':['주점'],'카페·제과':['카페','제과','카페·제과']};
+  var NAME_MODS = {'불맛전문':1,'숯불전문':1,'전문':1,'전문점':1,'요리전문점':1,'본점':1,'직영점':1,'지점':1,'24시':1,'24시간':1,'수제':1,'원조':1};
+  var NAME_PLACE_RE = /(?:서울|경기|인천|부산|대구|대전|광주|금천|독산|가산|구로|남문|홈플러스|현대|지식산업센터|시티렉스|테라타워|아스크타워|KS타워|KM타워|두산위브|센트럴|푸르지오시티|별빛|디지털단지|디지털|롯데|클래식|사거리|\d+동|\d+호|\d+차|역)/g;
+  function shortName(name, cat){
+    var orig = String(name || '');
+    var s = orig.replace(/\(.*?\)/g, ' ').replace(/（.*?）/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!s) s = orig.trim();
+    var toks = s.split(' ').filter(function(t){ return !!t; });
+    while (toks.length > 1 && (/점$/.test(toks[toks.length - 1]) || NAME_MODS[toks[toks.length - 1]])) toks.pop();
+    if (toks.length === 1 && /점$/.test(toks[0])) {
+      var t = toks[0], cut = -1, sufs = ['요리전문점', '전문점', '직영점', '지점'];
+      for (var si = 0; si < sufs.length; si++) {
+        var sf = sufs[si];
+        if (t.length - sf.length >= 2 && t.slice(-sf.length) === sf) { cut = t.length - sf.length; break; }
+      }
+      if (cut < 0) {
+        NAME_PLACE_RE.lastIndex = 0;
+        var mm;
+        while ((mm = NAME_PLACE_RE.exec(t))) {
+          if (mm.index >= 2) { cut = mm.index; break; }
+        }
+      }
+      if (cut >= 2) toks[0] = t.slice(0, cut);
+    }
+    var banned = {};
+    (CAT_PARTS[cat] || []).forEach(function(w){ banned[w] = 1; });
+    if (cat) banned[cat] = 1;
+    Object.keys(NAME_MODS).forEach(function(w){ banned[w] = 1; });
+    toks = toks.filter(function(t){ return !banned[t]; });
+    s = toks.join(' ').trim() || s;
+    if (!s) s = orig;
     return s.length > 12 ? s.slice(0, 11) + '…' : s;
   }
   function campusShort(name){
@@ -106,6 +138,7 @@
     var ph = $('#peek').getBoundingClientRect().height;
     document.documentElement.style.setProperty('--hdr-b', Math.round(hb) + 'px');
     document.documentElement.style.setProperty('--peek-h', Math.round(ph) + 'px');
+    schedulePinLayout();
   }
 
   /* =====================================================================
@@ -166,6 +199,7 @@
     appEl.classList.toggle('side-open', next === 'list' || next === 'detail');
     appEl.classList.toggle('side-detail', next === 'detail');
     appEl.classList.toggle('side-hidden', next === 'hidden');
+    schedulePinLayout();
   }
   function setSide(next){
     if (!isDesktop()) return;
@@ -261,7 +295,7 @@
       var rt = (dy && Array.isArray(dy.rt) && dy.rt.length === 2 && Number(dy.rt[1]) > 0) ? [Number(dy.rt[0]), Number(dy.rt[1])] : null;
       var rc = (dy && dy.rc != null) ? Number(dy.rc) : rv.length;
       next.push({
-        id: pid, name: String(a[1] == null ? '' : a[1]), short: shortName(a[1]),
+        id: pid, name: String(a[1] == null ? '' : a[1]), short: shortName(a[1], catName),
         cat: catName, cshort: CAT_SHORT[catName] || catName, catKey: CATKEY[catName] || 'default',
         addr: a[2] ? String(a[2]) : '', dist: dist, status: st, base: ST[a[7]] ? String(a[7]) : st,
         phone: a[6] ? String(a[6]) : '', lat: lat, lon: lon,
@@ -314,11 +348,15 @@
     map.touchZoomRotate.disableRotation();
 
     map.on('movestart', function(){ window.__mapIdle = false; });
-    // v4: 라벨 배치·충돌 회피는 네이티브 symbol 레이어가 GPU에서 처리한다(줌/팬마다 JS 재배치 없음)
-    map.on('moveend', function(){ zoomClass(); });
+    /* v14: 핀·라벨·배지는 HTML 오버레이 — 이동 중에는 좌표만 따라 옮기고, 멈추면(moveend/zoomend/idle) 충돌 재계산 */
+    map.on('move', function(){
+      if (pinMoveRaf) return;
+      pinMoveRaf = requestAnimationFrame(function(){ pinMoveRaf = 0; updatePinPositions(); });
+    });
+    map.on('moveend', function(){ zoomClass(); schedulePinLayout(); });
     map.on('zoom', function(){ zoomClass(); });
-    map.on('zoomend', function(){ zoomClass(); });
-    map.on('idle', function(){ window.__mapIdle = true; window.__mapIdleSeq += 1; });
+    map.on('zoomend', function(){ zoomClass(); schedulePinLayout(); });
+    map.on('idle', function(){ window.__mapIdle = true; window.__mapIdleSeq += 1; schedulePinLayout(); });
     map.on('error', function(e){ console.error('map error: ' + (e && e.error ? e.error.message : e)); });
     map.on('load', boot);
   }
@@ -340,211 +378,382 @@
   function zoomClass(){
     var out = map.getZoom() <= 15.5;
     appEl.classList.toggle('zoomout', out);
-    if (map.getLayer('campus-label')) map.setLayoutProperty('campus-label', 'visibility', out ? 'none' : 'visible');
   }
 
-  /* ---------- 네이티브 GeoJSON 레이어(v4): 점(circle) + 라벨(symbol) ----------
-     · 모든 활성 매장 점은 항상 렌더(충돌로 사라지지 않음) — circle 레이어는 절대 숨지 않는다
-     · 라벨은 같은 GeoJSON 포인트에 바인딩된 symbol 레이어 → 점과 라벨이 구조적으로 분리될 수 없다
-     · v6: 네이티브 충돌 회피 + 4방향 자동 회피(text-allow-overlap:false, text-ignore-placement:false, text-padding:0,
-       text-optional:true, text-variable-anchor:['top','bottom','left','right'], text-radial-offset:0.55, text-max-width:7.5,
-       text-justify:'auto') — GPU가 아래→위→왼쪽→오른쪽 순으로 자리를 찾고, 4방향 모두 겹치면 그 라벨만 숨긴다(겹치는 글자 0)
-     · symbol-sort-key 는 작을수록 배치 우선: 랜덤 강조(-1000) → 선택(-500) → 🟢 → 🔵 → 🟡 → 🔴 (등급 안에서 별점 있는 매장 먼저, 그다음 가까운 순)
-     · v11: 별점 있는 매장(ratingCount>0)은 둘째 줄 카테고리 옆에 `한식 · ★ 5.0` 처럼 딥 앰버로 바로 표시
-     · '외 N곳' 클러스터·HTML 마커·실측 충돌회피는 v4에서 전부 제거 */
-  var STORE_SRC = 'stores-src', CAMPUS_SRC = 'campus-src';
-  /* v10 Cool Gray 지도: 저채도 매트 점 + 짙은 먹색 계열 매장명(상태별 고유 색은 점이 맡고 글자는 또렷하게) */
-  var SUB_INK = '#5D6470';
-  /* v11 별점 라벨: 차분한 딥 앰버(원색 금지) — 카테고리 회색(SUB_INK)과 이어 붙는다 */
-  var RATING_INK = '#A16207';
-  function dotColorExpr(){
-    return ['match', ['get', 'status'],
-      'g', 'rgba(72,121,96,0.82)', 'b', 'rgba(64,98,140,0.80)',
-      'y', 'rgba(160,128,66,0.80)', 'r', 'rgba(150,72,68,0.80)',
-      'c', 'rgba(107,114,128,0.75)', 'rgba(64,98,140,0.80)'];
-  }
-  function inkColorExpr(){
-    return ['match', ['get', 'status'],
-      'g', '#264D3B', 'b', '#264166',
-      'y', '#5A4628', 'r', '#6E2C2C', 'c', '#4B5563', '#1F242B'];
-  }
-  function isFlag(v){ return ['==', ['get', v], 1]; }
-  /* v10: 줌 비례 크기 — 최소 줌 z14.2 에서는 기존 크기 그대로, 확대할수록(z16 → z17 → z18) 커진다.
-     MapLibre 4.7.1 실측 확인: ['interpolate',['linear'],['zoom'], z, ['case', feature…], …] 허용(스타일 오류 0) */
-  function zoomRamp(a, b, c, d){
-    return ['interpolate', ['linear'], ['zoom'], 14.2, a, 16, b, 17, c, 18, d];
+  /* =====================================================================
+     v14 지도 마커(A안) — HTML 오버레이
+     · 흰 원형 이모지 핀(32px, 테두리 2.5px=식권 상태색, 아래 작은 꼬리) + 박스 없는 헤일로 맨글씨(핀 바로 아래 중앙)
+     · 선택된 가게(핀 탭·목록 탭·랜덤 뽑기 동일): 고대비 검정 알약 말풍선 [이모지 짧은가게명 · ★5.0] + 꼬리 + 앵커 점
+     · 새싹 금천 출발 기준점: 고대비 검정 배지 [🏫 새싹 금천 | 출발] + 꼬리 + 위치 점 + 은은한 점선 반경 링
+     · 핀은 실제 좌표(map.project)에 고정. 겹침은 우선순위(선택 > 별점 > 상태 g/b/c > 거리)대로
+       겹치는 하위 라벨만 숨기고 핀은 유지한다(선택·확대 시 다시 표시).
+     · v4~v13의 네이티브 circle/symbol 레이어(점·라벨)는 없애고 이 오버레이가 단독으로 그린다.
+     ===================================================================== */
+  var CAT_EMOJI = {'한식':'🍚','중식':'🍜','일식':'🍣','양식':'🍝','분식·간편식':'🍢','치킨·피자':'🍗','주점':'🍺','카페·제과':'☕'};
+  var PIN_CO = {g:'#16a34a', b:'#2563eb', y:'#9ca3af', r:'#dc2626', c:'#9ca3af'};
+  var PIN_RANK = {g:0, b:1, c:2, y:3, r:4};
+  var pinLayer = null, pinItemsBox = null, pinItems = new Map();
+  var pinRingEl = null, pinDotEl = null, pinBadgeEl = null, pinTailEl = null;
+  var pinMeasure = {badgeW: 125, badgeH: 32};
+  var pinCampus = {vis: false, badge: false, off: null};
+  var pinRelayoutRaf = 0, pinMoveRaf = 0;
+  var pinInfo = {pins: 0, labels: 0, shown: [], active: null, badge: false};
+
+  function pinActiveId(){ return S.hot != null ? S.hot : S.sel; }
+  function pinEmoji(p){ return CAT_EMOJI[p.cat] || '🍽️'; }
+  function pinStar(p){ return ratingCount(p) > 0 ? ('★' + fmtAvg(ratingAvg(p))) : ''; }
+  function pinOvl(a, b, pad){
+    pad = pad || 0;
+    return !(a.x2 + pad <= b.x1 || b.x2 + pad <= a.x1 || a.y2 + pad <= b.y1 || b.y2 + pad <= a.y1);
   }
 
-  /* v6: MapLibre symbol-sort-key 는 작을수록 먼저 배치된다(우선권).
-     랜덤 강조(-1000) → 선택(-500) → 🟢 0~90 → 🔵 100~190 → 🟡 200~290 → 🔴 300~390
-     · v11: 같은 등급 안에서는 별점 있는 매장(ratingCount>0) 먼저 → 그 안에서 가까운 순
-       별점 있음 = 등급 + 거리(m)*0.08 (0~40), 별점 없음 = 등급 + 50 + 거리(m)*0.08 (50~90)
-     거리 항은 최대 40(500m)이라 등급 경계(100 간격)를 절대 넘지 않는다 */
-  function rankOf(p){
-    if (p.id === S.hot) return -1000;                     /* 랜덤 뽑기 강조 핀 최우선 */
-    if (p.id === S.sel) return -500;                      /* 탭해서 선택한 매장 차순위 */
-    var st = STATUS_RANK[p.status] == null ? 9 : STATUS_RANK[p.status];
-    var rated = ratingCount(p) > 0;
-    var d = Math.min(distOf(p), 500) * 0.08;              /* 0~40 */
-    return st * 100 + (rated ? 0 : 50) + d;               /* 🟢 검증 → 🔵 제로페이 → 🟡 가맹점 → 🔴 거절, 등급 안은 별점 우선 → 가까운 순 */
+  function ensurePinLayer(){
+    if (pinLayer) return;
+    pinLayer = document.createElement('div');
+    pinLayer.className = 'pin-layer';
+    pinLayer.innerHTML =
+      '<svg class="c-ring" width="92" height="92" viewBox="-46 -46 92 92" aria-hidden="true">' +
+        '<circle r="42" fill="rgba(17,24,39,0.05)" stroke="rgba(17,24,39,0.34)" stroke-width="1.6" stroke-dasharray="3.2 4.8" stroke-linecap="round"/>' +
+      '</svg>' +
+      '<div class="c-dot" aria-hidden="true"></div>' +
+      '<div class="c-badge" aria-hidden="true"><span class="e">🏫</span><span class="t"></span><span class="sub">출발</span></div>' +
+      '<div class="c-badge-tail" aria-hidden="true"></div>' +
+      '<div class="pin-items"></div>';
+    mapEl.appendChild(pinLayer);
+    pinItemsBox = pinLayer.querySelector('.pin-items');
+    pinRingEl = pinLayer.querySelector('.c-ring');
+    pinDotEl = pinLayer.querySelector('.c-dot');
+    pinBadgeEl = pinLayer.querySelector('.c-badge');
+    pinTailEl = pinLayer.querySelector('.c-badge-tail');
+    pinBadgeEl.querySelector('.t').textContent = campusShort(CAMPUS ? CAMPUS.name : '새싹 금천캠퍼스');
+    pinBadgeEl.style.display = 'none'; pinTailEl.style.display = 'none';
+    pinDotEl.style.display = 'none'; pinRingEl.style.display = 'none';
+    pinLayer.addEventListener('click', onPinLayerClick);
   }
-  function storesGeoJSON(){
-    var feats = [];
-    PLACES.forEach(function(p){
-      if (!pass(p)) return;
-      var rc = ratingCount(p);
-      var rated = rc > 0;
-      feats.push({
-        type: 'Feature',
-        id: p.id,
-        geometry: {type: 'Point', coordinates: [p.lon, p.lat]},
-        properties: {
-          id: p.id, name: p.short, catShort: p.cshort, status: p.status,
-          /* v11 별점 라벨 — /api/load dyn.rt=[평균, 인원] 기반. 별점 없으면 빈 문자열(기존과 동일) */
-          ratingAvg: rated ? Math.round(ratingAvg(p) * 10) / 10 : 0,
-          ratingCount: rc,
-          ratingText: rated ? '★ ' + fmtAvg(ratingAvg(p)) : '',
-          ratingSep: (rated && p.cshort) ? ' · ' : '',
-          rank: rankOf(p),
-          hot: p.id === S.hot ? 1 : 0,
-          sel: p.id === S.sel ? 1 : 0
-        }
-      });
-    });
-    return {type: 'FeatureCollection', features: feats};
+  function measurePinChrome(){
+    if (!pinBadgeEl) return;
+    var prev = pinBadgeEl.style.display;
+    pinBadgeEl.style.display = 'inline-flex';
+    pinMeasure.badgeW = Math.ceil(pinBadgeEl.getBoundingClientRect().width) || 125;
+    pinMeasure.badgeH = Math.ceil(pinBadgeEl.getBoundingClientRect().height) || 32;
+    if (prev === 'none') pinBadgeEl.style.display = 'none';
   }
-
-  function addMapLayers(){
-    if (!map.getSource(STORE_SRC)) {
-      map.addSource(STORE_SRC, {type: 'geojson', data: storesGeoJSON()});
-    }
-    if (!map.getSource(CAMPUS_SRC)) {
-      map.addSource(CAMPUS_SRC, {type: 'geojson', data: {type: 'FeatureCollection', features: CAMPUS ? [{
-        type: 'Feature', id: 0, properties: {name: campusShort(CAMPUS.name)},
-        geometry: {type: 'Point', coordinates: [CAMPUS.lon, CAMPUS.lat]}
-      }] : []}});
-    }
-    if (!map.getLayer('campus-dot')) {
-      map.addLayer({id: 'campus-dot', type: 'circle', source: CAMPUS_SRC,
-        paint: {'circle-radius': zoomRamp(5.5, 6.0, 6.5, 7.0), 'circle-color': '#111111',
-                'circle-stroke-width': zoomRamp(2.2, 2.4, 2.6, 2.8), 'circle-stroke-color': '#FFFFFF'}});
-    }
-    if (!map.getLayer('stores-hit')) {
-      /* 탭 영역 확대용 투명 원(점 4.5px는 손끝에 작다) — 화면에는 안 보임(circle-opacity 0) */
-      map.addLayer({id: 'stores-hit', type: 'circle', source: STORE_SRC,
-        paint: {'circle-radius': 15, 'circle-color': '#000000', 'circle-opacity': 0, 'circle-stroke-width': 0}});
-    }
-    if (!map.getLayer('stores-dots')) {
-      map.addLayer({id: 'stores-dots', type: 'circle', source: STORE_SRC,
-        paint: {
-          'circle-radius': zoomRamp(
-            ['case', isFlag('hot'), 6.5, isFlag('sel'), 5.5, 4.5],
-            ['case', isFlag('hot'), 7.2, isFlag('sel'), 6.1, 5.0],
-            ['case', isFlag('hot'), 7.8, isFlag('sel'), 6.6, 5.4],
-            ['case', isFlag('hot'), 8.4, isFlag('sel'), 7.1, 5.8]),
-          'circle-color': dotColorExpr(),
-          'circle-stroke-width': zoomRamp(
-            ['case', isFlag('hot'), 2.2, isFlag('sel'), 2.0, 1.5],
-            ['case', isFlag('hot'), 2.4, isFlag('sel'), 2.1, 1.6],
-            ['case', isFlag('hot'), 2.5, isFlag('sel'), 2.2, 1.7],
-            ['case', isFlag('hot'), 2.6, isFlag('sel'), 2.3, 1.8]),
-          'circle-stroke-color': ['case', isFlag('hot'), 'rgba(255,255,255,0.96)', 'rgba(255,255,255,0.92)'],
-          'circle-pitch-alignment': 'map'
-        }});
-    }
-    if (!map.getLayer('stores-labels')) {
-      map.addLayer({id: 'stores-labels', type: 'symbol', source: STORE_SRC,
-        layout: {
-          'symbol-sort-key': ['get', 'rank'],
-          'symbol-placement': 'point',
-          /* v11: 둘째 줄 = 카테고리(회색) + (별점 있을 때만) ` · `(회색) + `★ 5.0`(딥 앰버).
-             별점 없는 매장은 ratingSep·ratingText 가 '' 라 기존과 완전히 같은 두 줄(매장명/카테고리)로 그린다.
-             카테고리가 비어 있으면 ratingSep 도 '' → `★ 5.0` 단독 표시 */
-          'text-field': ['format',
-            ['get', 'name'], {'font-scale': 1, 'text-font': ['literal', ['Noto Sans Bold']]},
-            '\n', {},
-            ['get', 'catShort'], {'font-scale': 0.86, 'text-font': ['literal', ['Noto Sans Regular']], 'text-color': SUB_INK},
-            ['get', 'ratingSep'], {'font-scale': 0.86, 'text-font': ['literal', ['Noto Sans Regular']], 'text-color': SUB_INK},
-            ['get', 'ratingText'], {'font-scale': 0.86, 'text-font': ['literal', ['Noto Sans Bold']], 'text-color': RATING_INK}],
-          'text-font': ['Noto Sans Regular'],
-          /* v10 줌 비례 매장명: z14.2 11.5 → z16 13 → z17 14.5 → z18 16px (hot/sel 은 그 위 상대 크기 유지, 카테고리 보조 0.86배 비례) */
-          'text-size': zoomRamp(
-            ['case', isFlag('hot'), 13, isFlag('sel'), 12.6, 11.5],
-            ['case', isFlag('hot'), 14.7, isFlag('sel'), 14.2, 13],
-            ['case', isFlag('hot'), 16.4, isFlag('sel'), 15.8, 14.5],
-            ['case', isFlag('hot'), 18.1, isFlag('sel'), 17.5, 16]),
-          'text-line-height': zoomRamp(1.12, 1.12, 1.13, 1.14),
-          'text-letter-spacing': -0.02,
-          /* 글자만 커지고 덩어리지 않도록 절대 줄폭(~86~91px)·점 간격을 미세 조정 */
-          'text-max-width': zoomRamp(7.5, 6.7, 6.2, 5.7),
-          'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
-          'text-radial-offset': zoomRamp(0.55, 0.52, 0.49, 0.46),
-          'text-justify': 'auto',
-          'text-allow-overlap': false,
-          'text-ignore-placement': false,
-          'text-optional': true,
-          'text-padding': 0,
-          'text-rotation-alignment': 'viewport',
-          'text-pitch-alignment': 'viewport'
-        },
-        paint: {
-          'text-color': inkColorExpr(),
-          'text-halo-color': 'rgba(255,255,255,0.96)',
-          'text-halo-width': zoomRamp(
-            ['case', isFlag('hot'), 2.8, isFlag('sel'), 2.5, 2.2],
-            ['case', isFlag('hot'), 3.0, isFlag('sel'), 2.7, 2.4],
-            ['case', isFlag('hot'), 3.2, isFlag('sel'), 2.9, 2.6],
-            ['case', isFlag('hot'), 3.4, isFlag('sel'), 3.1, 2.8]),
-          'text-halo-blur': 0
-        }});
-    }
-    if (!map.getLayer('campus-label')) {
-      map.addLayer({id: 'campus-label', type: 'symbol', source: CAMPUS_SRC,
-        layout: {
-          'text-field': ['get', 'name'],
-          'text-font': ['Noto Sans Bold'],
-          'text-size': zoomRamp(10.5, 11, 12, 13),
-          'text-letter-spacing': -0.01,
-          'text-anchor': 'left',
-          'text-offset': [0.65, 0],
-          'text-allow-overlap': true,
-          'text-ignore-placement': false,
-          'text-padding': 0,
-          'text-rotation-alignment': 'viewport',
-          'text-pitch-alignment': 'viewport'
-        },
-        paint: {
-          'text-color': 'rgba(17,17,17,0.72)',
-          'text-halo-color': '#FFFFFF',
-          'text-halo-width': 2.2,
-          'text-halo-blur': 0
-        }});
-    }
-    bindStoreEvents();
-  }
-
-  function bindStoreEvents(){
-    var hitLayers = ['stores-hit', 'stores-dots', 'stores-labels'];
-    hitLayers.forEach(function(lid){
-      if (!map.getLayer(lid)) return;
-      map.on('click', lid, onStoreClick);
-      map.on('mouseenter', lid, function(){ map.getCanvas().style.cursor = 'pointer'; });
-      map.on('mouseleave', lid, function(e){
-        /* 레이어 3개가 겹쳐 있어 하나를 벗어나도 다른 레이어 위면 포인터 유지 */
-        if (!map.queryRenderedFeatures(e.point, {layers: hitLayers}).length) map.getCanvas().style.cursor = '';
-      });
-    });
-  }
-  function onStoreClick(e){
-    var f = e.features && e.features[0];
-    if (!f) return;
-    var id = Number(f.properties && f.properties.id);
+  function onPinLayerClick(e){
+    var t = e.target && e.target.closest ? e.target.closest('[data-pin-id]') : null;
+    if (!t) return;
+    e.stopPropagation();
+    var id = Number(t.getAttribute('data-pin-id'));
     if (!id) return;
     if (S.sel === id && S.hot == null) return;      /* 같은 매장 재탭: 시트 유지 */
     openSheet(id);
   }
 
-  /* 랜덤 당첨 1곳만: 가벼운 HTML 발광 링(점·라벨 자체는 네이티브 레이어가 그린다) */
+  function pinItemHtml(p, active){
+    var em = pinEmoji(p), star = pinStar(p), nm = esc(p.short), label = esc(p.name);
+    if (active) {
+      return '<button class="pin-anchor" type="button" data-pin-id="' + p.id + '" aria-label="' + label + ' 상세 보기"><i></i></button>' +
+        '<div class="pin-bub" data-pin-id="' + p.id + '"><span class="be">' + em + '</span><span class="bn">' + nm + '</span>' +
+        (star ? '<span class="br">· ' + star + '</span>' : '') + '</div>' +
+        '<div class="pin-bub-tail" aria-hidden="true"></div>';
+    }
+    var inner = '<span class="nm">' + nm + '</span>' + (star ? '<span class="rt">' + star + '</span>' : '');
+    return '<button class="pin-btn" type="button" data-pin-id="' + p.id + '" aria-label="' + label + ' 상세 보기" style="--pc:' + (PIN_CO[p.status] || '#2563eb') + '">' +
+        '<span class="pin-body"><span class="pe">' + em + '</span></span><span class="pin-tail"></span></button>' +
+      '<div class="pin-lb" data-pin-id="' + p.id + '"><div class="hl-back" aria-hidden="true">' + inner + '</div><div class="hl-front">' + inner + '</div></div>';
+  }
+
+  function measurePinItem(it){
+    if (it.bub) {
+      var br = it.bub.getBoundingClientRect();
+      if (br.width > 0) { it.bw = Math.ceil(br.width); it.bh = Math.ceil(br.height) || 36; }
+    } else if (it.lb) {
+      var lr = it.lb.getBoundingClientRect();
+      if (lr.width > 0) { it.w = Math.ceil(lr.width); it.h = Math.ceil(lr.height) || 19; }
+    }
+  }
+  function remeasurePins(){
+    measurePinChrome();
+    pinItems.forEach(measurePinItem);
+    schedulePinLayout();
+  }
+
+  function syncPins(){
+    if (!map) return;
+    ensurePinLayer();
+    var active = pinActiveId();
+    var list = PLACES.filter(pass);
+    pinItems = new Map();
+    pinItemsBox.innerHTML = '';
+    var frag = document.createDocumentFragment();
+    var ids = [], names = [];
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i];
+      var el = document.createElement('div');
+      el.className = 'pin-item' + (p.id === active ? ' sel' : '');
+      el.setAttribute('data-id', String(p.id));
+      el.innerHTML = pinItemHtml(p, p.id === active);
+      frag.appendChild(el);
+      pinItems.set(p.id, {p: p, id: p.id, el: el, lb: el.querySelector('.pin-lb'), bub: el.querySelector('.pin-bub'),
+        bubTail: el.querySelector('.pin-bub-tail'), w: 0, h: 0, bw: 0, bh: 0, x: 0, y: 0,
+        active: p.id === active, pinShown: false, lbShown: false, star: pinStar(p)});
+      ids.push(p.id); names.push(p.short);
+    }
+    pinItemsBox.appendChild(frag);
+    pinItems.forEach(measurePinItem);       /* 라벨·말풍선 크기 1회 실측(한 번의 reflow) */
+    dataSeq += 1;
+    window.__layoutCount = dataSeq;
+    window.__layoutZoom = map.getZoom();
+    window.__layoutCenter = map.getCenter().toArray();
+    window.__mealLayout = {zoom: map.getZoom(), active: list.length, ids: ids, names: names, sel: S.sel, hot: S.hot};
+    relayoutPins();
+  }
+
+  function schedulePinLayout(){
+    if (pinRelayoutRaf) return;
+    pinRelayoutRaf = requestAnimationFrame(function(){ pinRelayoutRaf = 0; relayoutPins(); });
+  }
+
+  /* 지도 위 고정 UI(헤더·목록·상세 시트·FAB·저작권 표기)의 현재 사각형 — 핀·라벨이 가리지 않게 한다 */
+  function pinChromeRects(){
+    var mr = mapEl.getBoundingClientRect();
+    var W = mapEl.clientWidth, H = mapEl.clientHeight;
+    var panels = [], labels = [], fabs = [];
+    function vis(el){
+      if (!el) return false;
+      var cs = window.getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.5) return false;
+      var r = el.getBoundingClientRect();
+      return r.width >= 2 && r.height >= 2 && r.right > mr.left && r.left < mr.right && r.bottom > mr.top && r.top < mr.bottom;
+    }
+    function rectOf(el){
+      var r = el.getBoundingClientRect();
+      return {x1: r.left - mr.left, y1: r.top - mr.top, x2: r.right - mr.left, y2: r.bottom - mr.top};
+    }
+    function addPanel(sel, pad){
+      var el = typeof sel === 'string' ? document.querySelector(sel) : sel;
+      if (!vis(el)) return;
+      var r = rectOf(el);
+      panels.push({x1: r.x1 - pad, y1: r.y1 - pad, x2: r.x2 + pad, y2: r.y2 + pad});
+    }
+    addPanel('.hdr', 2);
+    addPanel('#peek', 2);
+    addPanel('#sheet', 2);
+    addPanel('.osm', 1);
+    addPanel('#btnShowList', 2);
+    var mc = document.querySelector('#mapctl');
+    if (vis(mc)) {
+      Array.prototype.forEach.call(mc.querySelectorAll('button'), function(btn){
+        if (!vis(btn)) return;
+        var r = rectOf(btn);
+        labels.push({x1: r.x1 - 2, y1: r.y1 - 2, x2: r.x2 + 2, y2: r.y2 + 2});
+        fabs.push({cx: (r.x1 + r.x2) / 2, cy: (r.y1 + r.y2) / 2});
+      });
+    }
+    return {W: W, H: H, panels: panels, labels: labels, fabs: fabs};
+  }
+
+  function applyCampusPos(cp){
+    if (!pinCampus.vis) return;
+    var off = pinCampus.off;
+    pinRingEl.style.left = Math.round(cp.x + off.ring[0]) + 'px';
+    pinRingEl.style.top = Math.round(cp.y + off.ring[1]) + 'px';
+    pinDotEl.style.left = Math.round(cp.x + off.dot[0]) + 'px';
+    pinDotEl.style.top = Math.round(cp.y + off.dot[1]) + 'px';
+    if (pinCampus.badge) {
+      pinBadgeEl.style.left = Math.round(cp.x + off.badge[0]) + 'px';
+      pinBadgeEl.style.top = Math.round(cp.y + off.badge[1]) + 'px';
+      pinTailEl.style.left = Math.round(cp.x + off.tail[0]) + 'px';
+      pinTailEl.style.top = Math.round(cp.y + off.tail[1]) + 'px';
+    }
+  }
+
+  function relayoutPins(){
+    if (!pinLayer || !map || !CAMPUS) return;
+    var geo = pinChromeRects();
+    var W = geo.W, H = geo.H;
+    var labelForb = geo.panels.concat(geo.labels);
+    var pinForb = geo.panels;
+
+    /* ----- 1) 핀 표시 판정: 핀은 유지(겹침으로 숨기지 않음). 화면 밖·고정 UI 뒤·FAB 뒤만 숨김 ----- */
+    var visPins = [];
+    pinItems.forEach(function(it){
+      var pt = map.project([it.p.lon, it.p.lat]);
+      it.x = pt.x; it.y = pt.y;
+      var show = false;
+      if (it.x >= 4 && it.x <= W - 4 && it.y >= 4 && it.y <= H - 4) {
+        show = true;
+        it.pinBox = it.active ? {x1: it.x - 9, y1: it.y - 9, x2: it.x + 9, y2: it.y + 9}
+                              : {x1: it.x - 18, y1: it.y - 40, x2: it.x + 18, y2: it.y + 2};
+        for (var pi = 0; pi < pinForb.length && show; pi++) if (pinOvl(it.pinBox, pinForb[pi], 2)) show = false;
+        if (show && !it.active) {
+          for (var fi = 0; fi < geo.fabs.length; fi++) {
+            var fb = geo.fabs[fi];
+            if (Math.hypot(it.x - fb.cx, (it.y - 23) - fb.cy) < 32) { show = false; break; }
+          }
+        }
+      }
+      it.pinShown = show;
+      it.lbShown = false;
+      it.el.style.display = show ? '' : 'none';
+      if (show) {
+        it.el.style.transform = 'translate3d(' + Math.round(it.x) + 'px,' + Math.round(it.y) + 'px,0)';
+        visPins.push(it);
+      }
+    });
+
+    /* ----- 2) 새싹 금천 출발 기준점(배지·꼬리·위치 점·점선 반경 링) ----- */
+    var cp = map.project([CAMPUS.lon, CAMPUS.lat]);
+    var campusVis = cp.x >= 0 && cp.x <= W && cp.y >= 0 && cp.y <= H;
+    for (var ci = 0; ci < geo.panels.length && campusVis; ci++) {
+      var pf = geo.panels[ci];
+      if (cp.x > pf.x1 && cp.x < pf.x2 && cp.y > pf.y1 && cp.y < pf.y2) campusVis = false;
+    }
+    pinCampus = {vis: campusVis, badge: false, off: null};
+    if (campusVis) {
+      var bw = pinMeasure.badgeW, bh = pinMeasure.badgeH;
+      var by = Math.round(cp.y - 15 - bh);
+      var centeredBx = Math.round(cp.x - bw / 2);
+      var bx = Math.max(4, Math.min(W - 4 - bw, centeredBx));
+      function badgeBoxAt(x){
+        return {x1: x - 1, y1: by - 1, x2: x + bw + 1, y2: by + bh + 1};
+      }
+      function badgeBlocked(box){
+        if (by < 2 || box.x1 < 0 || box.x2 > W) return true;
+        for (var bi = 0; bi < geo.panels.length; bi++) if (pinOvl(box, geo.panels[bi], 0)) return true;
+        for (var vi2 = 0; vi2 < visPins.length; vi2++) {
+          var op = visPins[vi2];
+          if (op.active) continue;
+          if (pinOvl(box, op.pinBox, 0)) return true;
+        }
+        return false;
+      }
+      var badgeOk = !badgeBlocked(badgeBoxAt(bx));
+      if (!badgeOk) {
+        /* 핀이 배지 밑에 깔리지 않도록(핀은 유지) 배지를 좌우로만 살짝 비켜 놓는다 — 꼬리는 위치 점을 계속 가리킨다 */
+        for (var step = 10; step <= 70 && !badgeOk; step += 10) {
+          var cands = [bx + step, bx - step];
+          for (var csi = 0; csi < cands.length && !badgeOk; csi++) {
+            var cx2 = cands[csi];
+            if (cx2 < 4 || cx2 + bw > W - 4) continue;
+            if (!badgeBlocked(badgeBoxAt(cx2))) { bx = cx2; badgeOk = true; }
+          }
+        }
+      }
+      var bbx = badgeBoxAt(bx);
+      pinCampus.badge = badgeOk;
+      if (badgeOk) labelForb.push(bbx);
+      labelForb.push({x1: cp.x - 9, y1: cp.y - 9, x2: cp.x + 9, y2: cp.y + 9});
+      var tailX = Math.round(Math.max(bx + 12, Math.min(bx + bw - 12, cp.x)) - 5), tailY = by + bh - 5;
+      pinCampus.off = {
+        ring: [-46, -46], dot: [0, 0],
+        badge: [bx - cp.x, by - cp.y], tail: [tailX - cp.x, tailY - cp.y]
+      };
+      pinRingEl.style.display = '';
+      pinDotEl.style.display = '';
+      if (badgeOk) { pinBadgeEl.style.display = 'inline-flex'; pinTailEl.style.display = ''; }
+      else { pinBadgeEl.style.display = 'none'; pinTailEl.style.display = 'none'; }
+      applyCampusPos(cp);
+    } else {
+      pinRingEl.style.display = 'none'; pinDotEl.style.display = 'none';
+      pinBadgeEl.style.display = 'none'; pinTailEl.style.display = 'none';
+    }
+
+    /* ----- 3) 선택 말풍선(최우선): 앵커 점 위 고대비 검정 알약 [이모지 짧은가게명 · ★5.0] + 꼬리 ----- */
+    var placed = [];
+    var activeIt = (pinActiveId() != null) ? pinItems.get(pinActiveId()) : null;
+    if (activeIt && activeIt.bub) {
+      if (activeIt.pinShown) {
+        var aw = activeIt.bw || 80, ah = activeIt.bh || 36;
+        var ax = activeIt.x, ay = activeIt.y;
+        var acx = Math.max(4 + aw / 2, Math.min(W - 4 - aw / 2, ax));
+        var bLeft = Math.round(acx - aw / 2);
+        var above = (ay - 14 - ah) >= 2;
+        var bTop = above ? Math.round(ay - 14 - ah) : Math.round(ay + 14);
+        var tTop = above ? Math.round(ay - 14) : Math.round(ay + 6);
+        var tLeft = Math.round(Math.max(bLeft + 12, Math.min(bLeft + aw - 12, ax)) - 6);
+        activeIt.bub.className = above ? 'pin-bub' : 'pin-bub down';
+        activeIt.bubTail.className = above ? 'pin-bub-tail' : 'pin-bub-tail up';
+        activeIt.bub.style.display = '';
+        activeIt.bub.style.left = (bLeft - ax) + 'px';
+        activeIt.bub.style.top = (bTop - ay) + 'px';
+        activeIt.bubTail.style.display = '';
+        activeIt.bubTail.style.left = (tLeft - ax) + 'px';
+        activeIt.bubTail.style.top = (tTop - ay) + 'px';
+        placed.push({x1: bLeft, y1: bTop, x2: bLeft + aw, y2: bTop + ah});
+        placed.push({x1: ax - 8, y1: ay - 8, x2: ax + 8, y2: ay + 8});
+      } else {
+        activeIt.bub.style.display = 'none';
+        activeIt.bubTail.style.display = 'none';
+      }
+    }
+
+    /* ----- 4) 라벨(핀 바로 아래 중앙): 우선순위 별점 > 상태 g/b/c > 거리 순으로 자리 배정, 겹치면 그 라벨만 숨김 ----- */
+    var cands = visPins.filter(function(it){ return !it.active && it.lb && it.w > 0; });
+    cands.sort(function(a, b){
+      var ra = ratingCount(a.p) > 0 ? 0 : 1, rb = ratingCount(b.p) > 0 ? 0 : 1;
+      if (ra !== rb) return ra - rb;
+      var sa = PIN_RANK[a.p.status] == null ? 9 : PIN_RANK[a.p.status];
+      var sb = PIN_RANK[b.p.status] == null ? 9 : PIN_RANK[b.p.status];
+      if (sa !== sb) return sa - sb;
+      var da = distOf(a.p), db = distOf(b.p);
+      if (da !== db) return da - db;
+      return a.id - b.id;
+    });
+    function pinLabelCands(it){
+      /* 기본 자리: 핀 바로 아래 중앙. 그 자리가 막혔을 때만 주변 대체 자리(아래 ±dx → 위 → 좌/우)를 차례로 시도한다. */
+      var w = it.w, h = it.h, x = it.x, y = it.y, out = [];
+      out.push([x - w / 2, y + 4]);
+      var dxb = [10, -10, 20, -20, 28, -28];
+      for (var i = 0; i < dxb.length; i++) out.push([x - w / 2 + dxb[i], y + 4]);
+      out.push([x - w / 2, y - 40 - h - 1]);
+      var dxa = [12, -12, 24, -24];
+      for (var j = 0; j < dxa.length; j++) out.push([x - w / 2 + dxa[j], y - 40 - h - 1]);
+      var sideY = y - 22 - h / 2;
+      out.push([x + 21, sideY], [x - 21 - w, sideY]);
+      out.push([x + 21, sideY - 13], [x + 21, sideY + 13], [x - 21 - w, sideY - 13], [x - 21 - w, sideY + 13]);
+      return out;
+    }
+    var shown = [];
+    for (var k = 0; k < cands.length; k++) {
+      var it = cands[k];
+      var lw = it.w, lh = it.h;
+      var cl = pinLabelCands(it);
+      var ok = false, chosen = null;
+      for (var cc = 0; cc < cl.length && !ok; cc++) {
+        var lb = {x1: cl[cc][0], y1: cl[cc][1], x2: cl[cc][0] + lw, y2: cl[cc][1] + lh};
+        ok = lb.x1 >= 1 && lb.x2 <= W - 1 && lb.y1 >= 1 && lb.y2 <= H - 1;
+        if (ok) { for (var li = 0; li < labelForb.length; li++) if (pinOvl(lb, labelForb[li], 1)) { ok = false; break; } }
+        if (ok) { for (var vi = 0; vi < visPins.length; vi++) { var o = visPins[vi]; if (o === it) continue; if (pinOvl(lb, o.pinBox, 0)) { ok = false; break; } } }
+        if (ok) { for (var pj = 0; pj < placed.length; pj++) if (pinOvl(lb, placed[pj], 2)) { ok = false; break; } }
+        if (ok) { chosen = lb; placed.push(lb); }
+      }
+      if (ok && chosen) {
+        it.lbShown = true; it.lb.style.display = '';
+        it.lb.style.transform = 'none';
+        it.lb.style.left = (chosen.x1 - it.x) + 'px';
+        it.lb.style.top = (chosen.y1 - it.y) + 'px';
+        shown.push(it.p.short + (it.star ? ' ' + it.star : ''));
+      } else {
+        it.lbShown = false; it.lb.style.display = 'none';
+      }
+    }
+    pinInfo = {pins: visPins.length, labels: shown.length, shown: shown, active: pinActiveId(), badge: pinCampus.badge};
+    window.__mealPinInfo = pinInfo;
+  }
+
+  /* 지도 이동·줌 애니메이션 중 매 프레임: 좌표만 따라 옮긴다(충돌 재계산은 moveend/idle에서) */
+  function updatePinPositions(){
+    if (!pinLayer || !map || !CAMPUS) return;
+    pinItems.forEach(function(it){
+      if (!it.pinShown) return;
+      var pt = map.project([it.p.lon, it.p.lat]);
+      it.x = pt.x; it.y = pt.y;
+      it.el.style.transform = 'translate3d(' + Math.round(pt.x) + 'px,' + Math.round(pt.y) + 'px,0)';
+    });
+    if (pinCampus.vis) applyCampusPos(map.project([CAMPUS.lon, CAMPUS.lat]));
+  }
+
+  /* 랜덤·목록 강조 1곳: 가벼운 HTML 발광 링(핀·말풍선은 오버레이가 그린다) */
   function showHotRing(p){
     hideHotRing();
     if (!p) return;
@@ -558,19 +767,6 @@
   function hideHotRing(){
     if (hotMarkerObj) { hotMarkerObj.remove(); hotMarkerObj = null; }
     hotEl = null; hotRingId = null;
-  }
-
-  function syncPins(){
-    if (!map || !map.getSource(STORE_SRC)) return;
-    var fc = storesGeoJSON();
-    map.getSource(STORE_SRC).setData(fc);
-    dataSeq += 1;
-    window.__layoutCount = dataSeq;
-    window.__layoutZoom = map.getZoom();
-    window.__layoutCenter = map.getCenter().toArray();
-    var ids = [], names = [];
-    for (var i = 0; i < fc.features.length; i++) { ids.push(fc.features[i].properties.id); names.push(fc.features[i].properties.name); }
-    window.__mealLayout = {zoom: map.getZoom(), active: fc.features.length, ids: ids, names: names, sel: S.sel, hot: S.hot};
   }
 
   /* ---------- filters / counts ---------- */
@@ -780,6 +976,7 @@
   peekCapEl.addEventListener('pointercancel', peekDragEnd);
   window.addEventListener('resize', function(){
     if (map) map.resize();
+    schedulePinLayout();
     if (isDesktop()) {
       if (S.peek) applyPeekState(false, false);
       syncChrome();
@@ -790,7 +987,7 @@
     applyPeekState(S.peek, false);
   });
   window.addEventListener('orientationchange', function(){
-    setTimeout(function(){ if (map) map.resize(); }, 60);
+    setTimeout(function(){ if (map) map.resize(); schedulePinLayout(); }, 60);
   });
 
   $('#peekList').addEventListener('click', function(e){
@@ -1219,6 +1416,7 @@
     $('#sheet').classList.add('open');
     $('#scrim').classList.add('open');
     appEl.classList.add('sheet-open');
+    schedulePinLayout();
     requestAnimationFrame(function(){
       var sheetH = $('#sheet').getBoundingClientRect().height;
       var o = originLatLng();
@@ -1239,6 +1437,7 @@
     $('#sheet').classList.remove('open');
     $('#scrim').classList.remove('open');
     appEl.classList.remove('sheet-open');
+    schedulePinLayout();
     S.sel = null; S.hot = null;
     hideHotRing();
     hideToast();
@@ -1591,7 +1790,8 @@
     map.addLayer({id:'route-dash-dark', type:'line', source:'route', layout:{'line-cap':'round','line-join':'round'}, paint:{'line-color':'#111111','line-width':2.2,'line-opacity':0.9,'line-dasharray':[1.4,2.2]}});
     map.addLayer({id:'route-dash-blue', type:'line', source:'route', layout:{'line-cap':'round','line-join':'round','visibility':'none'}, paint:{'line-color':'rgb(37,99,235)','line-width':2.2,'line-opacity':0.9,'line-dasharray':[1.4,2.2]}});
 
-    addMapLayers();            // 네이티브 stores/campus 소스·레이어(점 circle + 라벨 symbol)
+    ensurePinLayer();          // v14 HTML 마커 오버레이(핀·헤일로 라벨·선택 말풍선·새싹 금천 배지)
+    measurePinChrome();
     renderTabs();
     updateStatCounts();
     applyFilters();            // peek 행을 먼저 채워 실제 peek 높이로 --peek-h 를 맞춘 뒤 지도 중심을 잡는다
@@ -1602,7 +1802,7 @@
     window.__mealLoaded = true;
     hideBoot();
     if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(function(){ syncChrome(); renderPeek(); });
+      document.fonts.ready.then(function(){ syncChrome(); renderPeek(); remeasurePins(); });
     }
   }
 
@@ -1647,7 +1847,7 @@
     places: function(){ return PLACES; },
     map: function(){ return map; },
     byId: function(id){ return BYID.get(id); },
-    storeSource: function(){ return map && map.getSource(STORE_SRC); },
+    storeSource: function(){ return null; },   // v14: 네이티브 stores 레이어 제거(HTML 오버레이)
     hotRing: function(){ return hotEl; },
     realInfo: function(){ return REAL_INFO; },
     visibleBandIds: function(){ return visiblePlaces().map(function(p){ return p.id; }); },

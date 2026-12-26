@@ -120,7 +120,7 @@ a{color:inherit;}
 
 /* ===== v4: 매장 점·라벨·캠퍼스는 네이티브 MapLibre 레이어(circle+symbol) — HTML 마커 CSS 제거 =====
    · 랜덤 당첨 1곳만: 가벼운 HTML 발광 링(점·라벨 자체는 네이티브 레이어가 [lng,lat]에 수학적으로 고정해 그린다) */
-.hotring{width:0;height:0;overflow:visible;pointer-events:none;z-index:1200;--hglow:rgba(37,99,235,.42);--hring:rgba(37,99,235,.42);}
+.hotring{width:0;height:0;overflow:visible;pointer-events:none;z-index:4;--hglow:rgba(37,99,235,.42);--hring:rgba(37,99,235,.42);}
 .hotring.g{--hglow:rgba(47,115,85,.42);--hring:rgba(47,115,85,.42);}
 .hotring.b{--hglow:rgba(37,99,235,.42);--hring:rgba(37,99,235,.42);}
 .hotring.y{--hglow:rgba(196,146,36,.40);--hring:rgba(196,146,36,.40);}
@@ -130,6 +130,56 @@ a{color:inherit;}
 .hotring .hp{position:absolute;left:-4.5px;top:-4.5px;width:9px;height:9px;border-radius:50%;background:var(--hring);animation:dotpulse 2.4s ease-out infinite;pointer-events:none;}
 @keyframes rareglow{0%{transform:scale(.55);opacity:0}18%{opacity:.95}55%{transform:scale(1.12);opacity:.55}100%{transform:scale(1.65);opacity:0}}
 @keyframes dotpulse{0%{transform:scale(1);opacity:.85}70%{transform:scale(2.6);opacity:0}100%{transform:scale(2.8);opacity:0}}
+
+/* =====================================================================
+   v14 지도 마커 오버레이(A안) — 흰 원형 이모지 핀 + 헤일로 맨글씨 + 선택 말풍선 + 새싹 금천 배지
+   · 레이어: #map 안 z-index 5 (헤더 z440·목록 z600·시트 z800 아래, 지도 캔버스·발광 링 위)
+   · 핀 32px(테두리 2.5px=식권 상태색) + 아래 꼬리 / 라벨은 핀 바로 아래 중앙(박스·테두리 없음)
+   ===================================================================== */
+.pin-layer{position:absolute;left:0;top:0;right:0;bottom:0;z-index:5;overflow:hidden;pointer-events:none;font-family:var(--sans);}
+.pin-items{position:absolute;left:0;top:0;width:0;height:0;}
+.pin-item{position:absolute;left:0;top:0;width:0;height:0;overflow:visible;will-change:transform;z-index:2;}
+.pin-item.sel{z-index:60;}
+.pin-btn{position:absolute;left:-18px;top:-40px;width:36px;height:42px;padding:0;margin:0;border:0;background:transparent;cursor:pointer;pointer-events:auto;-webkit-tap-highlight-color:transparent;}
+.pin-body{position:absolute;left:2px;top:2px;width:32px;height:32px;border-radius:50%;background:#fff;border:2.5px solid var(--pc,#2563eb);box-sizing:border-box;
+  box-shadow:0 3px 8px rgba(15,23,42,.30),0 1px 2px rgba(15,23,42,.22),0 0 0 1.5px rgba(255,255,255,.95);
+  display:flex;align-items:center;justify-content:center;pointer-events:none;}
+.pin-body .pe{font-size:16px;line-height:1;display:block;transform:translateY(-0.5px);}
+.pin-tail{position:absolute;left:13px;top:32px;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:8px solid var(--pc,#2563eb);
+  filter:drop-shadow(0 1px 1px rgba(15,23,42,.22));pointer-events:none;}
+
+/* A안: 박스/테두리 없는 진한 맨글씨(12px Bold) + 흰색 외곽 헤일로, 핀 바로 아래 중앙 */
+.pin-lb{position:absolute;left:0;top:4px;transform:translateX(-50%);white-space:nowrap;text-align:center;font-weight:700;font-size:12px;line-height:1.22;letter-spacing:-0.025em;
+  padding:2px 3px;box-sizing:border-box;pointer-events:auto;cursor:pointer;}
+.pin-lb .rt{font-size:10.5px;font-weight:800;color:#B45309;letter-spacing:0;margin-left:3px;vertical-align:0.5px;}
+.hl-back{position:absolute;left:3px;top:2px;right:3px;bottom:2px;color:#fff;-webkit-text-stroke:3.4px #fff;z-index:0;text-align:center;
+  filter:drop-shadow(0 1px 1px rgba(15,23,42,.16));}
+.hl-front{position:relative;z-index:1;text-align:center;color:#111827;}
+
+/* 선택된 가게: 고대비 검정 알약 말풍선 [이모지 짧은가게명 · ★5.0] + 아래 꼬리 + 앵커 점 */
+.pin-anchor{position:absolute;left:-15px;top:-15px;width:30px;height:30px;padding:0;margin:0;border:0;background:transparent;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.pin-anchor i{position:absolute;left:50%;top:50%;width:11px;height:11px;transform:translate(-50%,-50%);border-radius:50%;background:#111827;border:2.5px solid #fff;box-sizing:border-box;
+  box-shadow:0 0 0 1px rgba(17,24,39,.16),0 2px 6px rgba(15,23,42,.35);}
+.pin-bub{position:absolute;left:0;top:0;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 13px 0 10px;border-radius:999px;background:#111827;color:#fff;box-sizing:border-box;
+  box-shadow:0 8px 20px rgba(15,23,42,.34),0 2px 4px rgba(15,23,42,.22);pointer-events:auto;cursor:pointer;}
+.pin-bub .be{font-size:16px;line-height:1;display:block;transform:translateY(-0.5px);}
+.pin-bub .bn{font-size:14.5px;font-weight:800;letter-spacing:-0.025em;line-height:1;color:#fff;}
+.pin-bub .br{font-size:12px;font-weight:800;letter-spacing:0;line-height:1;color:#FCD34D;margin-left:1px;}
+.pin-bub-tail{position:absolute;left:0;top:0;width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid #111827;filter:drop-shadow(0 2px 2px rgba(15,23,42,.22));}
+.pin-bub-tail.up{border-top:0;border-bottom:8px solid #111827;}
+
+/* 새싹 금천 출발 기준점: 검정 배지 [🏫 새싹 금천 | 출발] + 꼬리 + 위치 점 + 은은한 점선 반경 링 */
+.c-ring{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;}
+.c-dot{position:absolute;left:0;top:0;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#111827;border:2.6px solid #fff;box-sizing:border-box;
+  box-shadow:0 0 0 1px rgba(17,24,39,.14),0 2px 5px rgba(15,23,42,.30);pointer-events:none;}
+.c-badge{position:absolute;left:0;top:0;z-index:50;display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 6px 0 9px;border-radius:999px;
+  background:#111827;border:2px solid #fff;box-sizing:border-box;white-space:nowrap;
+  box-shadow:0 0 0 1.5px rgba(17,24,39,.38),0 8px 18px rgba(15,23,42,.42),0 2px 4px rgba(15,23,42,.30);pointer-events:none;}
+.c-badge .e{font-size:15px;line-height:1;display:block;}
+.c-badge .t{font-size:13px;font-weight:800;color:#fff;letter-spacing:-0.02em;line-height:1;}
+.c-badge .sub{font-size:10px;font-weight:800;color:#111827;background:#FCD34D;border-radius:999px;padding:3px 6px;line-height:1;letter-spacing:-0.01em;margin-left:1px;}
+.c-badge-tail{position:absolute;left:0;top:0;z-index:49;width:10px;height:10px;background:#111827;border-right:2px solid #fff;border-bottom:2px solid #fff;
+  transform:rotate(45deg);border-radius:0 0 1.5px 0;box-shadow:2px 2px 4px rgba(15,23,42,.26);pointer-events:none;}
 
 /* GPS dot + badge */
 .gpswrap{width:0 !important;height:0 !important;overflow:visible !important;pointer-events:none !important;}
