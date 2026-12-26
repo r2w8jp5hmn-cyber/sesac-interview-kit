@@ -1309,8 +1309,8 @@
     return '출발: ' + (CAMPUS.name || '새싹 금천캠퍼스') + ' · 도보';
   }
   /* ---------- v9: 가까운 25곳 실제 대표 메뉴·영업시간 (정적 조회 맵, 없으면 미등록) ----------
-     v10: 영업시간은 매장명 아래 한 줄 메타에 컴팩트로 합치고, 경고·브레이크·라스트오더 배지와
-          복수 시간대 상세·안내 노트만 그 아래에 작게 보존한다. ---------- */
+     v10: 영업시간은 매장명 아래 한 줄 메타에 컴팩트로 합치고 → v16.3: 영업시간 구역 한 곳에만 표시하고,
+          영업시간 문자열과 겹치지 않는 운영 정보(휴무·브레이크·라스트오더·점심 불가)만 보조 1줄로 모은다. ---------- */
   function realInfoOf(p){
     return (REAL_INFO && REAL_INFO.stores) ? REAL_INFO.stores[String(p.id)] : null;
   }
@@ -1369,14 +1369,25 @@
     return true;
   }
 
-  /* '매일 10:00~24:00' → '10:00~24:00' · '24시간 영업 …' → '24시간 영업' · '월~금 10:00~22:40 · 토·일 14:10~22:00' → '10:00~22:40' */
-  function compactHours(h){
-    if (!h) return '';
-    var s = String(h).trim();
-    if (/^24시간/.test(s)) return '24시간 영업';
-    var m = s.match(/(\d{1,2}:\d{2})\s*~\s*(익일\s*)?(\d{1,2}:\d{2})/);
-    if (m) return m[1] + '~' + (m[2] ? '익일 ' : '') + m[3];
-    return s.length > 12 ? s.slice(0, 11) + '…' : s;
+  /* v16.3: 경고문(warn)이 영업시간 텍스트와 같은 시각만 말하면 중복으로 본다.
+     예) '주말 14:10 오픈 · 주말 점심 없음' + '토·일 14:10~22:00' → 영업시간 줄이 이미 말하므로 숨김 */
+  function warnDuplicatesHours(warn, hours){
+    var w = String(warn || '');
+    if (!w) return true;
+    var times = w.match(/\d{1,2}:\d{2}/g) || [];
+    if (!times.length) return false;          /* 시각이 없는 경고는 중복으로 보지 않는다 */
+    var h = String(hours || '');
+    for (var i = 0; i < times.length; i++) if (h.indexOf(times[i]) < 0) return false;
+    return true;
+  }
+  /* v16.3: 영업시간이 '미등록'이면 같은 말을 반복하는 조각('지도 서비스에 영업시간 미등록')은 빼고 남긴다 */
+  function sheetNoteText(info, hasHours){
+    if (!info || !info.note) return '';
+    if (hasHours) return String(info.note);
+    var parts = String(info.note).split('·').map(function(s){ return s.trim(); }).filter(function(s){
+      return s && !/영업시간\s*(미등록|없음|미확인)/.test(s);
+    });
+    return parts.join(' · ');
   }
   /* 영업시간: 사용자가 수정한 DB 값(p.hrs)이 있으면 그것이 우선, 없으면 가까운 25곳 정적 정보(real_info_25) */
   function effectiveHours(p){
@@ -1396,45 +1407,45 @@
   function renderRealInfo(p){
     var info = realInfoOf(p);
     var hrs = effectiveHours(p);
-    var menuEl = $('#shMenu'), menuNoteEl = $('#shMenuNote');
-    var metaHrsEl = $('#shMetaHours'), metaDotEl = $('#shDotHrs');
-    var pillsEl = $('#shHoursPills'), noteEl = $('#shHoursNote');
+    var menuEl = $('#shMenu'), menuNoteEl = $('#shMenuNote'), factsEl = $('#shFacts');
+    var pillsEl = $('#shHoursPills'), auxEl = $('#shHoursAux'), noteEl = $('#shHoursNote');
     var hrsValEl = $('#shHoursVal'), hrsTagEl = $('#shHoursTag'), hrsEditEl = $('#shHoursEditBtn');
     var hrsFormEl = $('#shHoursForm'), hrsInputEl = $('#shHoursInput');
-    if (info && info.menuVerified && info.menu && info.menu.length) {
+    /* 대표 메뉴 — 확인된 메뉴가 있는 매장만 구역을 그린다(없으면 빈 구분선도 남기지 않는다) */
+    var hasMenu = !!(info && info.menuVerified && info.menu && info.menu.length);
+    if (hasMenu) {
       menuEl.innerHTML = info.menu.map(function(m){
         return '<div class="mrow"><span class="mnm">' + esc(m[0]) + '</span><span class="mpr">' + esc(fmt(m[1])) + '원</span></div>';
       }).join('');
     } else {
-      menuEl.innerHTML = '<div class="mrow"><span class="unreg">미등록</span></div>';
+      menuEl.innerHTML = '';
     }
-    if (info && info.menuNote) {
+    if (factsEl) factsEl.hidden = !hasMenu;
+    if (hasMenu && info.menuNote) {
       menuNoteEl.textContent = info.menuNote;
       menuNoteEl.classList.toggle('stale', !!info.menuStale);
       menuNoteEl.hidden = false;
     } else {
       menuNoteEl.hidden = true; menuNoteEl.textContent = '';
     }
-    var ch = hrs.text ? compactHours(hrs.text) : '';
-    metaHrsEl.textContent = ch;
-    metaHrsEl.hidden = !ch;
-    metaDotEl.hidden = !ch;
-    /* 휴무·브레이크·라스트오더 경고 배지는 정적 조사(real_info_25)에만 있다 — 사용자가 영업시간을 고쳤으면 그 값이 우선이라 숨긴다 */
-    var pills = [];
-    if (isLateOpen(p)) pills.push({t: '점심 불가 · 13시 이후 오픈', c: 'late'});
+    /* v16.3: 영업시간 보조 1줄 — 영업시간 문자열에 없는 핵심 운영 정보(휴무·브레이크·라스트오더·점심 불가)만 모은다.
+       경고문·휴무 등이 영업시간 문자열과 겹치면 중복이라 넣지 않는다. 정적 조사(real_info_25) 값은 사용자가 영업시간을 고쳤으면 숨긴다 */
+    var ht = hrs.text || '';
+    var aux = [];
     if (info && !hrs.edited) {
-      if (info.warn) pills.push({t: info.warn, c: 'warn'});
-      if (info.closed) pills.push({t: info.closed + ' 휴무', c: 'warn'});
-      if (info.breakTime) pills.push({t: '브레이크 ' + info.breakTime, c: ''});
-      if (info.lastOrder) pills.push({t: '라스트오더 ' + info.lastOrder, c: ''});
+      if (info.closed && ht.indexOf(info.closed + ' 휴무') < 0 && ht.indexOf(info.closed + '휴무') < 0) aux.push(info.closed + ' 휴무');
+      if (info.breakTime && ht.indexOf(info.breakTime) < 0) aux.push('브레이크 ' + info.breakTime);
+      if (info.lastOrder && ht.indexOf(info.lastOrder) < 0) aux.push('라스트오더 ' + info.lastOrder);
     }
-    /* v15: 별점이나 후기를 남긴 가게 = 가본 곳 */
-    if (isVisitedId(p.id)) pills.push({t: '✓ 가본 곳', c: 'visit'});
-    pillsEl.innerHTML = pills.map(function(x){
-      return '<span class="hpill' + (x.c ? ' ' + x.c : '') + '">' + esc(x.t) + '</span>';
-    }).join('');
-    pillsEl.hidden = !pills.length;
-    /* 영업시간 줄 — 지금 쓰이는 영업시간 전체(없으면 미등록) + 수정 버튼 */
+    if (isLateOpen(p)) aux.push('점심 불가');
+    if (info && !hrs.edited && info.warn && !warnDuplicatesHours(info.warn, ht)) aux.push(info.warn);
+    auxEl.textContent = aux.join(' · ');
+    auxEl.hidden = !aux.length;
+    /* v15: 별점이나 후기를 남긴 가게 = 가본 곳 — 개인 상태 배지 1개만 남긴다 */
+    var visit = isVisitedId(p.id);
+    pillsEl.innerHTML = visit ? '<span class="hpill visit">✓ 가본 곳</span>' : '';
+    pillsEl.hidden = !visit;
+    /* 영업시간 줄 — 영업시간이 보이는 유일한 곳(없으면 미등록) + 수정 버튼 */
     hrsValEl.textContent = hrs.text || '미등록';
     hrsValEl.classList.toggle('none', !hrs.text);
     hrsTagEl.hidden = !hrs.edited;
@@ -1442,7 +1453,8 @@
     hrsFormEl.hidden = !S.hoursEditing;
     hrsEditEl.hidden = !!S.hoursEditing;
     if (!S.hoursEditing) hrsInputEl.value = '';
-    if (info && info.note) { noteEl.textContent = info.note; noteEl.hidden = false; }
+    var note = sheetNoteText(info, !!hrs.text);
+    if (note) { noteEl.textContent = note; noteEl.hidden = false; }
     else { noteEl.hidden = true; noteEl.textContent = ''; }
   }
   /* ---------- 영업시간 수정 (POST /api/merchant/edit hours) — 비우면 기본 정보로 되돌림 ---------- */
@@ -2663,7 +2675,7 @@
   }
 
   window.__meal = {
-    version: 'v16.2',
+    version: 'v16.3',
     state: S,
     places: function(){ return PLACES; },
     map: function(){ return map; },
