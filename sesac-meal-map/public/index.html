@@ -177,11 +177,13 @@ a{color:inherit;}
 .pin-anchor{position:absolute;left:-15px;top:-15px;width:30px;height:30px;padding:0;margin:0;border:0;background:transparent;pointer-events:auto;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;}
 .pin-anchor i{position:absolute;left:50%;top:50%;width:11px;height:11px;transform:translate(-50%,-50%);border-radius:50%;background:#111827;border:2.5px solid #fff;box-sizing:border-box;
   box-shadow:0 0 0 1px rgba(17,24,39,.16),0 2px 6px rgba(15,23,42,.35);}
-.pin-bub{position:absolute;left:0;top:0;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 13px 0 10px;border-radius:999px;background:#111827;color:#fff;box-sizing:border-box;
+.pin-bub{position:absolute;left:0;top:0;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 13px 0 10px;border-radius:999px;background:#111827;color:#fff;box-sizing:border-box;max-width:calc(100vw - 16px);
   box-shadow:0 8px 20px rgba(15,23,42,.34),0 2px 4px rgba(15,23,42,.22);pointer-events:auto;cursor:pointer;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}
-.pin-bub .be{font-size:16px;line-height:1;display:block;transform:translateY(-0.5px);}
-.pin-bub .bn{font-size:14.5px;font-weight:800;letter-spacing:-0.025em;line-height:1;color:#fff;}
-.pin-bub .br{font-size:12px;font-weight:800;letter-spacing:0;line-height:1;color:#FCD34D;margin-left:1px;}
+.pin-bub .be{font-size:16px;line-height:1;display:block;transform:translateY(-0.5px);flex:none;}
+.pin-bub .bn{font-size:14.5px;font-weight:800;letter-spacing:-0.025em;line-height:1;color:#fff;white-space:nowrap;}
+.pin-bub .br{font-size:12px;font-weight:800;letter-spacing:0;line-height:1;color:#FCD34D;margin-left:1px;flex:none;}
+/* v15.1: 선택 말풍선 이름 옆 같은 줄 — 연한 거리·도보 시간 */
+.pin-bub .bd{font-size:10.5px;font-weight:700;letter-spacing:-0.01em;line-height:1;color:#9CA3AF;white-space:nowrap;flex:none;margin-left:1px;}
 .pin-bub-tail{position:absolute;left:0;top:0;width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid #111827;filter:drop-shadow(0 2px 2px rgba(15,23,42,.22));pointer-events:none;touch-action:none;}
 .pin-bub-tail.up{border-top:0;border-bottom:8px solid #111827;}
 
@@ -240,6 +242,8 @@ a{color:inherit;}
 .mname{flex:1;min-width:0;font-size:15.5px;font-weight:700;letter-spacing:-0.015em;line-height:1.35;color:var(--label);}
 /* v15: 목록 행의 찜 ♥ · 가본 곳 ✓ 표시 */
 .mflags{display:inline-flex;align-items:center;gap:3px;flex:none;}
+/* v15.1: 13시 이후 오픈 안내(검색했을 때만 노출) · 목록 행 작은 회색 알약 */
+.mlate{flex:none;font-size:10.5px;font-weight:700;line-height:1.45;letter-spacing:-0.01em;color:var(--label-2);background:var(--fill);border-radius:999px;padding:1px 6px;white-space:nowrap;}
 .mflag{width:17px;height:17px;border-radius:999px;font-size:11px;font-weight:800;line-height:1;display:inline-flex;align-items:center;justify-content:center;}
 .mflag.fav{color:#BE123C;background:#FCE7EB;}
 .mflag.vis{color:#FFFFFF;background:#111827;}
@@ -307,7 +311,19 @@ a{color:inherit;}
 .hpills{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px;}
 .hpill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:var(--fill);color:var(--label-2);font-size:11px;font-weight:700;line-height:1.45;letter-spacing:-0.01em;white-space:nowrap;}
 .hpill.warn{background:rgb(var(--c-y-bg));color:rgb(var(--c-y-ink));}
+.hpill.late{background:var(--fill);color:var(--label-2);}
 .hpill.visit{background:#111827;color:#FFFFFF;}
+/* v15.1: 상태 되돌리기 버튼 — 상세 시트 최상단 상태 영역(상태 한 줄 바로 아래) */
+.sh-revertbar{margin-top:8px;}
+.sh-revert{appearance:none;-webkit-appearance:none;width:100%;display:flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid rgba(17,17,17,.12);border-radius:10px;background:#FFFFFF;color:var(--label);font-size:13.5px;font-weight:800;letter-spacing:-0.02em;text-align:left;line-height:1.35;}
+.sh-revert:active{filter:brightness(.96);}
+.sh-revert:disabled{opacity:.5;}
+.sh-revert .rv-ico{flex:none;width:20px;height:20px;border-radius:999px;background:var(--fill);display:grid;place-items:center;font-size:12px;font-weight:800;color:var(--label);line-height:1;}
+.sh-revert .rv-txt{flex:none;white-space:nowrap;}
+.sh-revert .rv-sub{flex:1;min-width:0;text-align:right;font-size:11.5px;font-weight:600;color:var(--label-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-0.01em;}
+.sh-revert.c{background:#111827;color:#FFFFFF;border-color:#111827;}
+.sh-revert.c .rv-ico{background:rgba(255,255,255,.16);color:#FFFFFF;}
+.sh-revert.c .rv-sub{color:rgba(255,255,255,.62);}
 .sh-hrsdetail{margin-top:5px;font-size:11.5px;line-height:1.45;color:var(--label-3);letter-spacing:-0.01em;}
 /* 영업시간 줄 — 라벨 · 값(전체) · 수정됨 배지 · 수정 버튼 */
 .sh-hours{display:flex;align-items:center;flex-wrap:wrap;gap:2px 6px;margin-top:8px;font-size:12.5px;line-height:1.5;letter-spacing:-0.01em;min-width:0;}
@@ -418,7 +434,7 @@ a{color:inherit;}
 .toast.show{opacity:1;transform:translate(-50%,0);}
 /* 시트가 닫혀 있을 때는 하단 목록(peek) 위에 뜬다 — 지도·목록을 가리지 않는 작은 토스트 */
 .app:not(.sheet-open):not(.peek-open) .toast{bottom:calc(var(--peek-h) + 24px + env(safe-area-inset-bottom));}
-.toast.tappable{pointer-events:auto;cursor:pointer;font-size:13px;font-weight:600;padding:9px 16px;}
+.toast.tappable{pointer-events:auto;cursor:pointer;font-size:13px;font-weight:600;padding:9px 16px;white-space:normal;width:max-content;max-width:min(340px, calc(100% - 28px));line-height:1.45;}
 .toast.tappable:active{opacity:.85;}
 
 /* ===== desktop-only controls (mobile: 숨김) ===== */
@@ -628,6 +644,14 @@ a{color:inherit;}
       </div>
       <div class="sh-meta" id="shMeta">
         <span class="mstat b" id="shStTxt">제로페이</span><span class="mdot" aria-hidden="true">·</span><span class="mtxt" id="shMetaTxt">약 57m(1분)</span><span class="mdot" id="shDotHrs" aria-hidden="true">·</span><span class="mtxt" id="shMetaHours">10:00~24:00</span><span class="mdot" aria-hidden="true">·</span><a class="sh-walk-link" id="shNaver" href="#" target="_blank" rel="noopener" aria-label="네이버 지도로 도보 길찾기">길찾기 ↗</a>
+      </div>
+      <!-- v15.1: 문 닫음·비플식권·결제거절 등 바뀐 상태를 1탭으로 직전 상태로 되돌리기 -->
+      <div class="sh-revertbar" id="shRevertBar" hidden>
+        <button class="sh-revert" id="shRevertBtn" type="button" aria-label="직전 상태로 되돌리기">
+          <span class="rv-ico" aria-hidden="true">↩</span>
+          <span class="rv-txt" id="shRevertTxt">직전 상태로 되돌리기</span>
+          <span class="rv-sub" id="shRevertSub"></span>
+        </button>
       </div>
       <div class="hpills" id="shHoursPills" hidden></div>
       <div class="sh-hours" id="shHoursRow">
