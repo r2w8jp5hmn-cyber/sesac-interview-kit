@@ -2463,6 +2463,7 @@
   function runRandomRoulette(){
     cancelRoulette();
     var my = ROU.seq;
+    ROU.log = []; ROU.winner = null; ROU.hops = []; ROU.endedAt = 0;   /* 이전 뽑기 기록은 새 뽑기를 누른 순간 비운다 */
     var prevHot = S.hot;
     /* 상세를 보던 중이면 닫고 목록 상태로. 룰렛 중 이전 선택은 비운다 */
     if (S.sel != null) resetDetail();
