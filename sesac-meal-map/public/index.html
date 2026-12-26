@@ -145,6 +145,11 @@ a{color:inherit;}
 .hotring .hp{position:absolute;left:-4.5px;top:-4.5px;width:9px;height:9px;border-radius:50%;background:var(--hring);animation:dotpulse 2.4s ease-out infinite;pointer-events:none;}
 @keyframes rareglow{0%{transform:scale(.55);opacity:0}18%{opacity:.95}55%{transform:scale(1.12);opacity:.55}100%{transform:scale(1.65);opacity:0}}
 @keyframes dotpulse{0%{transform:scale(1);opacity:.85}70%{transform:scale(2.6);opacity:0}100%{transform:scale(2.8);opacity:0}}
+/* v16: 랜덤 룰렛 당첨 순간 — 핀 자리 펄스 링 2회 확장·소멸('딩!' 손맛) */
+.hotring .wp{position:absolute;left:-11px;top:-11px;width:22px;height:22px;border-radius:50%;border:2px solid var(--hring);box-sizing:border-box;opacity:0;pointer-events:none;}
+.hotring.win .wp{animation:winpulse .62s cubic-bezier(.2,.6,.3,1) 2 both;}
+.hotring.win .wp.p2{animation-delay:.16s;}
+@keyframes winpulse{0%{transform:scale(.45);opacity:.9}65%{opacity:.4}100%{transform:scale(4.6);opacity:0}}
 
 /* =====================================================================
    v14 지도 마커 오버레이(A안) — 흰 원형 이모지 핀 + 헤일로 맨글씨 + 선택 말풍선 + 새싹 금천 배지
@@ -186,9 +191,13 @@ a{color:inherit;}
 .pin-bub .bd{font-size:10.5px;font-weight:700;letter-spacing:-0.01em;line-height:1;color:#9CA3AF;white-space:nowrap;flex:none;margin-left:1px;}
 .pin-bub-tail{position:absolute;left:0;top:0;width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid #111827;filter:drop-shadow(0 2px 2px rgba(15,23,42,.22));pointer-events:none;touch-action:none;}
 .pin-bub-tail.up{border-top:0;border-bottom:8px solid #111827;}
+/* v16: 랜덤 룰렛 당첨 — 검정 말풍선 3회 감쇠 통통 바운스(과하지 않게, 약 0.72s) */
+.pin-bub.bounce{animation:bubBounce .72s cubic-bezier(.3,.7,.4,1) both;transform-origin:50% 100%;will-change:transform;}
+@keyframes bubBounce{0%{transform:translateY(0) scale(1)}15%{transform:translateY(-11px) scale(1.055)}31%{transform:translateY(0) scale(.975)}47%{transform:translateY(-5.5px) scale(1.03)}62%{transform:translateY(0) scale(.988)}76%{transform:translateY(-2.2px) scale(1.012)}89%{transform:translateY(0) scale(.997)}100%{transform:translateY(0) scale(1)}}
+@media (prefers-reduced-motion: reduce){ .pin-bub.bounce{animation:none;} .hotring.win .wp{animation:none;} }
 
 /* 새싹 금천 출발 기준점: 검정 배지 [🏫 새싹 금천 | 출발] + 꼬리 + 위치 점 + 은은한 점선 반경 링 */
-.c-ring{position:absolute;left:0;top:0;pointer-events:none;touch-action:none;overflow:visible;}
+.c-ring{position:absolute;left:0;top:0;pointer-events:none;touch-action:none;overflow:visible;transform-origin:46px 46px;will-change:transform;}  /* v16: 줌 16 이상 42px 고정, 그 아래로 축소하면 지도 축척에 맞춰 함께 축소 */
 .c-dot{position:absolute;left:0;top:0;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#111827;border:2.6px solid #fff;box-sizing:border-box;
   box-shadow:0 0 0 1px rgba(17,24,39,.14),0 2px 5px rgba(15,23,42,.30);pointer-events:none;touch-action:none;}
 .c-badge{position:absolute;left:0;top:0;z-index:50;display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 6px 0 9px;border-radius:999px;

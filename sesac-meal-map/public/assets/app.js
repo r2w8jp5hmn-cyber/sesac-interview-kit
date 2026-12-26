@@ -259,6 +259,7 @@
     setMapPadding(false);
   }
   function onDesktopChange(){
+    cancelRoulette();
     if (!map) return;
     if (isDesktop()) {
       var inDetail = S.sel != null;
@@ -375,8 +376,9 @@
       pinMoveRaf = requestAnimationFrame(function(){ pinMoveRaf = 0; updatePinPositions(); });
     });
     map.on('moveend', function(){ zoomClass(); schedulePinLayout(); });
-    map.on('zoom', function(){ zoomClass(); });
-    map.on('zoomend', function(){ zoomClass(); schedulePinLayout(); });
+    map.on('zoom', function(){ zoomClass(); applyCampusRingScale(); });
+    map.on('zoomend', function(){ zoomClass(); applyCampusRingScale(); schedulePinLayout(); });
+    map.on('dragstart', function(){ cancelRoulette(); });   /* v16: 사용자가 지도를 끌면 진행 중 룰렛 정리 */
     map.on('idle', function(){ window.__mapIdle = true; window.__mapIdleSeq += 1; schedulePinLayout(); });
     map.on('error', function(e){ console.error('map error: ' + (e && e.error ? e.error.message : e)); });
     map.on('load', boot);
@@ -402,6 +404,96 @@
   }
 
   /* =====================================================================
+     v16 ① 실제 반경 300m / 500m 원 (MapLibre GeoJSON 레이어 — 실제 미터 축척)
+     · 새싹 금천 중심 128각형 Polygon: 300m 원(틸 #0f766e 점선+연한 채우기),
+       500m 원(슬레이트 블루 #2563eb 점선 + 300~500m 도넛 채우기 — 겹침 없음)
+     · 도로·건물 위, HTML 핀 오버레이 아래. 선택된 반경 쪽 선을 더 선명하게 강조.
+     ===================================================================== */
+  var RADIUS_GEO_N = 128;
+  var RADIUS_PAINT = {
+    300: {line:'#0f766e', offOp:0.5, onOp:0.85, offW:1.5, onW:2.0, offFill:0.05, onFill:0.075},
+    500: {line:'#2563eb', offOp:0.34, onOp:0.78, offW:1.4, onW:1.9, offFill:0.03, onFill:0.05}
+  };
+  var radiusBBox = {};
+  function destPoint(lat, lon, bearingDeg, distM){
+    var R = 6371000.0, br = bearingDeg * Math.PI / 180, p1 = lat * Math.PI / 180, l1 = lon * Math.PI / 180, dr = distM / R;
+    var p2 = Math.asin(Math.sin(p1) * Math.cos(dr) + Math.cos(p1) * Math.sin(dr) * Math.cos(br));
+    var l2 = l1 + Math.atan2(Math.sin(br) * Math.sin(dr) * Math.cos(p1), Math.cos(dr) - Math.sin(p1) * Math.sin(p2));
+    return [l2 * 180 / Math.PI, p2 * 180 / Math.PI];
+  }
+  function circleRing(lat, lon, radiusM, clockwise){
+    var ring = [];
+    for (var i = 0; i < RADIUS_GEO_N; i++) {
+      var b = clockwise ? (i * 360 / RADIUS_GEO_N) : (360 - i * 360 / RADIUS_GEO_N);
+      ring.push(destPoint(lat, lon, b, radiusM));
+    }
+    ring.push(ring[0].slice());
+    return ring;
+  }
+  function buildRadiusGeoJson(){
+    var lat = CAMPUS.lat, lon = CAMPUS.lon;
+    var r300 = circleRing(lat, lon, 300, false);     /* exterior: 반시계(RFC 7946) */
+    var r300cw = circleRing(lat, lon, 300, true);    /* hole: 시계 */
+    var r500 = circleRing(lat, lon, 500, false);
+    radiusBBox = {};
+    [300, 500].forEach(function(rm){
+      var ring = rm === 300 ? r300 : r500, minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
+      for (var i = 0; i < ring.length; i++) {
+        if (ring[i][0] < minLon) minLon = ring[i][0];
+        if (ring[i][0] > maxLon) maxLon = ring[i][0];
+        if (ring[i][1] < minLat) minLat = ring[i][1];
+        if (ring[i][1] > maxLat) maxLat = ring[i][1];
+      }
+      radiusBBox[rm] = [[minLon, minLat], [maxLon, maxLat]];
+    });
+    return {type:'FeatureCollection', features:[
+      {type:'Feature', properties:{k:'300'}, geometry:{type:'Polygon', coordinates:[r300]}},
+      {type:'Feature', properties:{k:'500'}, geometry:{type:'Polygon', coordinates:[r500]}},
+      {type:'Feature', properties:{k:'500ring'}, geometry:{type:'Polygon', coordinates:[r500, r300cw]}}
+    ]};
+  }
+  function addRadiusLayers(){
+    if (!map || !CAMPUS || map.getSource('radius-geo')) return;
+    map.addSource('radius-geo', {type:'geojson', data: buildRadiusGeoJson()});
+    map.addLayer({id:'radius-500-fill', type:'fill', source:'radius-geo', filter:['==', ['get', 'k'], '500ring'], paint:{'fill-color':'#2563eb', 'fill-opacity':0.045}});
+    map.addLayer({id:'radius-300-fill', type:'fill', source:'radius-geo', filter:['==', ['get', 'k'], '300'], paint:{'fill-color':'#0f766e', 'fill-opacity':0.06}});
+    map.addLayer({id:'radius-500-line', type:'line', source:'radius-geo', filter:['==', ['get', 'k'], '500'], layout:{'line-cap':'butt', 'line-join':'round'}, paint:{'line-color':'#2563eb', 'line-opacity':0.45, 'line-width':1.5, 'line-dasharray':[4, 3]}});
+    map.addLayer({id:'radius-300-line', type:'line', source:'radius-geo', filter:['==', ['get', 'k'], '300'], layout:{'line-cap':'butt', 'line-join':'round'}, paint:{'line-color':'#0f766e', 'line-opacity':0.55, 'line-width':1.6, 'line-dasharray':[3, 2.5]}});
+    syncRadiusStyle();
+  }
+  /* 선택된 반경(300m/500m) 쪽 선·채우기를 살짝 더 선명하게, 반대쪽은 은은하게
+     · 300m 선택: 500m 점선·채우기 숨김 — 300m 원만
+     · 500m 선택: 300m + 500m(300~500m 도넛) 둘 다 */
+  function syncRadiusStyle(){
+    if (!map || !map.getLayer || !map.getLayer('radius-300-line')) return;
+    var on300 = S.f.dist === 300;
+    var p3 = RADIUS_PAINT[300], p5 = RADIUS_PAINT[500];
+    map.setLayoutProperty('radius-500-line', 'visibility', on300 ? 'none' : 'visible');
+    map.setLayoutProperty('radius-500-fill', 'visibility', on300 ? 'none' : 'visible');
+    map.setLayoutProperty('radius-300-line', 'visibility', 'visible');
+    map.setLayoutProperty('radius-300-fill', 'visibility', 'visible');
+    map.setPaintProperty('radius-300-line', 'line-opacity', on300 ? p3.onOp : p3.offOp);
+    map.setPaintProperty('radius-300-line', 'line-width', on300 ? p3.onW : p3.offW);
+    map.setPaintProperty('radius-300-fill', 'fill-opacity', on300 ? p3.onFill : p3.offFill);
+    map.setPaintProperty('radius-500-line', 'line-opacity', on300 ? p5.offOp : p5.onOp);
+    map.setPaintProperty('radius-500-line', 'line-width', on300 ? p5.offW : p5.onW);
+    map.setPaintProperty('radius-500-fill', 'fill-opacity', on300 ? p5.offFill : p5.onFill);
+  }
+  /* v16: 새싹 금천 점선 링 — 줌 16 이상은 최대 42px 고정, 그보다 축소하면 지도 축척에 맞춰 함께 축소(줌 14.2에서 ≈12px) */
+  function campusRingScale(){
+    var z = map ? map.getZoom() : 16;
+    return Math.max(0.1, Math.min(1, Math.pow(2, z - 16)));
+  }
+  function applyCampusRingScale(){
+    if (!pinRingEl || !map) return;
+    var k = campusRingScale();
+    pinRingEl.style.transform = 'scale(' + k.toFixed(4) + ')';
+    pinRingEl.setAttribute('data-scale', k.toFixed(3));
+    /* 점선 간격·굵기를 화면 픽셀 기준으로 유지(링이 작아져도 단정하게) */
+    if (pinRingCircleEl) pinRingCircleEl.setAttribute('stroke-dasharray', (3.2 / k).toFixed(2) + ' ' + (4.8 / k).toFixed(2));
+  }
+
+  /* =====================================================================
      v14 지도 마커(A안) — HTML 오버레이
      · 흰 원형 이모지 핀(32px, 테두리 2.5px=식권 상태색, 아래 작은 꼬리) + 박스 없는 헤일로 맨글씨(핀 바로 아래 중앙)
      · 선택된 가게(핀 탭·목록 탭·랜덤 뽑기 동일): 고대비 검정 알약 말풍선 [이모지 짧은가게명 · ★5.0] + 꼬리 + 앵커 점
@@ -414,7 +506,7 @@
   var PIN_CO = {g:'#16a34a', b:'#2563eb', y:'#9ca3af', r:'#dc2626', c:'#9ca3af'};
   var PIN_RANK = {g:0, b:1, c:2, y:3, r:4};
   var pinLayer = null, pinItemsBox = null, pinItems = new Map();
-  var pinRingEl = null, pinDotEl = null, pinBadgeEl = null, pinTailEl = null;
+  var pinRingEl = null, pinRingCircleEl = null, pinDotEl = null, pinBadgeEl = null, pinTailEl = null;
   var pinMeasure = {badgeW: 125, badgeH: 32};
   var pinCampus = {vis: false, badge: false, off: null};
   var pinRelayoutRaf = 0, pinMoveRaf = 0;
@@ -434,7 +526,7 @@
     pinLayer.className = 'pin-layer';
     pinLayer.innerHTML =
       '<svg class="c-ring" width="92" height="92" viewBox="-46 -46 92 92" aria-hidden="true">' +
-        '<circle r="42" fill="rgba(17,24,39,0.05)" stroke="rgba(17,24,39,0.34)" stroke-width="1.6" stroke-dasharray="3.2 4.8" stroke-linecap="round"/>' +
+        '<circle r="42" fill="rgba(17,24,39,0.05)" stroke="rgba(17,24,39,0.34)" stroke-width="1.6" stroke-dasharray="3.2 4.8" stroke-linecap="round" vector-effect="non-scaling-stroke"/>' +
       '</svg>' +
       '<div class="c-dot" aria-hidden="true"></div>' +
       '<div class="c-badge" aria-hidden="true"><span class="e">🏫</span><span class="t"></span><span class="sub">출발</span></div>' +
@@ -448,6 +540,7 @@
     pinHost.appendChild(pinLayer);
     pinItemsBox = pinLayer.querySelector('.pin-items');
     pinRingEl = pinLayer.querySelector('.c-ring');
+    pinRingCircleEl = pinRingEl.querySelector('circle');
     pinDotEl = pinLayer.querySelector('.c-dot');
     pinBadgeEl = pinLayer.querySelector('.c-badge');
     pinTailEl = pinLayer.querySelector('.c-badge-tail');
@@ -586,6 +679,7 @@
     var off = pinCampus.off;
     pinRingEl.style.left = Math.round(cp.x + off.ring[0]) + 'px';
     pinRingEl.style.top = Math.round(cp.y + off.ring[1]) + 'px';
+    applyCampusRingScale();
     pinDotEl.style.left = Math.round(cp.x + off.dot[0]) + 'px';
     pinDotEl.style.top = Math.round(cp.y + off.dot[1]) + 'px';
     if (pinCampus.badge) {
@@ -700,7 +794,9 @@
         var bTop = above ? Math.round(ay - 14 - ah) : Math.round(ay + 14);
         var tTop = above ? Math.round(ay - 14) : Math.round(ay + 6);
         var tLeft = Math.round(Math.max(bLeft + 12, Math.min(bLeft + aw - 12, ax)) - 6);
-        activeIt.bub.className = above ? 'pin-bub' : 'pin-bub down';
+        /* v16: 당첨 바운스 클래스는 재배치 때도 유지 */
+        var bouncy = activeIt.bub.classList.contains('bounce') ? ' bounce' : '';
+        activeIt.bub.className = (above ? 'pin-bub' : 'pin-bub down') + bouncy;
         activeIt.bubTail.className = above ? 'pin-bub-tail' : 'pin-bub-tail up';
         activeIt.bub.style.display = '';
         activeIt.bub.style.left = (bLeft - ax) + 'px';
@@ -783,13 +879,13 @@
   }
 
   /* 랜덤·목록 강조 1곳: 가벼운 HTML 발광 링(핀·말풍선은 오버레이가 그린다) */
-  function showHotRing(p){
+  function showHotRing(p, win){
     hideHotRing();
     if (!p) return;
     hotEl = document.createElement('div');
-    hotEl.className = 'hotring ' + p.status;
+    hotEl.className = 'hotring ' + p.status + (win ? ' win' : '');
     hotEl.style.width = '0'; hotEl.style.height = '0'; hotEl.style.overflow = 'visible';
-    hotEl.innerHTML = '<span class="hg"></span><span class="hp"></span>';
+    hotEl.innerHTML = (win ? '<span class="wp p1"></span><span class="wp p2"></span>' : '') + '<span class="hg"></span><span class="hp"></span>';
     hotMarkerObj = new maplibregl.Marker({element: hotEl, anchor: 'center'}).setLngLat([p.lon, p.lat]).addTo(map);
     hotRingId = p.id;
   }
@@ -1093,14 +1189,17 @@
       renderPeek();
       toast(S.sort === 'rating' ? '별점 높은 순으로 정렬했어요' : '가까운 순으로 정렬했어요');
     } else if (b.dataset.dist) {
+      cancelRoulette();
       S.f.dist = Number(b.dataset.dist);
       renderTabs();
+      syncRadiusStyle();
       applyFilters();
     }
   });
   $('#catRow').addEventListener('click', function(e){
     var b = e.target.closest('.tbtn');
     if (!b) return;
+    cancelRoulette();
     S.f.cat = b.dataset.cat || null;
     renderTabs();
     applyFilters();
@@ -1108,6 +1207,7 @@
   $('#statRow').addEventListener('click', function(e){
     var b = e.target.closest('.chip');
     if (!b) return;
+    cancelRoulette();
     S.show[b.dataset.st] = !S.show[b.dataset.st];
     renderTabs();
     applyFilters();
@@ -1117,12 +1217,14 @@
   if (quickRowEl) quickRowEl.addEventListener('click', function(e){
     var b = e.target.closest('.chip');
     if (!b) return;
+    cancelRoulette();
     toggleQuick(b.dataset.quick);
   });
   var meBtnEl = $('#meBtn');
   if (meBtnEl) meBtnEl.addEventListener('click', function(){ S.pendingFav = null; openNameSheet(); });
   var qEl = $('#q');
   qEl.addEventListener('input', function(){
+    cancelRoulette();
     S.f.qRaw = qEl.value.trim();
     S.f.q = S.f.qRaw.toLowerCase();
     applyFilters();
@@ -1605,6 +1707,7 @@
   });
 
   function openSheet(id){
+    cancelRoulette();
     var p = BYID.get(id);
     if (!p) return;
     if (S.hot !== id) { S.hot = null; hideHotRing(); }      // 다른 핀을 직접 열면 랜덤 강조는 해제
@@ -2173,6 +2276,7 @@
   }
   var gpsReqSeq = 0;
   $('#gpsBtn').addEventListener('click', function(){
+    cancelRoulette();
     if (S.gps) { gpsReqSeq++; clearGPS(); return; }
     if (!navigator.geolocation) { toast('이 브라우저는 내 위치를 지원하지 않아요'); return; }
     var seq = ++gpsReqSeq;
@@ -2262,23 +2366,152 @@
     refreshPins();
     markHotRow();
   }
-  function highlightRandom(p){
-    S.sel = null;
-    if (isDesktop() && S.side === 'detail') setSideClasses('list');   /* 상세를 보던 중 뽑으면 패널은 목록으로 돌아간다 */
-    S.hot = p.id;
-    setPeek(false);
-    clearRoute();                     // 랜덤 뽑기는 점선 경로를 그리지 않는다
-    showHotRing(p);                   // 강조매장 1곳만 가벼운 HTML 발광 링
-    refreshPins();
+  /* =====================================================================
+     v16 ② 전체 뷰 고정 랜덤 뽑기 룰렛
+     · 먼저 현재 반경(300m/500m) 원 전체가 보이는 전체 뷰로 한 번 맞추고(이미 그 뷰면 생략),
+       룰렛 도중과 당첨 후에도 지도는 그 전체 뷰 그대로 고정(확대 이동 없음)
+     · 검정 선택 말풍선만 후보들 사이를 빠르게→천천히 감속하며 이동
+     · 당첨 순간: 말풍선 3회 감쇠 바운스 · 핀 자리 펄스 링 2회 · 짧은 진동 1회 · 하단 토스트 1줄
+     ===================================================================== */
+  var ROU = {active: false, timer: null, fitTimer: null, seq: 0, log: [], hops: [], winner: null, startedAt: 0, endedAt: 0};
+  var ROU_DELAYS = [75, 82, 90, 102, 118, 140, 168, 212, 265, 340];   /* 합 1592ms — 75~90ms 시작 → 212~340ms 마무리 */
+  function cancelRoulette(){
+    ROU.seq += 1;
+    if (ROU.timer) { clearTimeout(ROU.timer); ROU.timer = null; }
+    if (ROU.fitTimer) { clearTimeout(ROU.fitTimer); ROU.fitTimer = null; }
+    ROU.active = false;
+  }
+  /* 핀 1개를 선택(말풍선)·비선택 상태로 제자리 교체 — 전체 syncPins 없이 룰렛용으로 가볍게 */
+  function updatePinItemActive(it, active){
+    if (!it) return;
+    it.active = active;
+    it.el.classList.toggle('sel', active);
+    if (it.el.style.display === 'none') it.el.style.display = '';
+    it.el.innerHTML = pinItemHtml(it.p, active);
+    it.lb = it.el.querySelector('.pin-lb');
+    it.bub = it.el.querySelector('.pin-bub');
+    it.bubTail = it.el.querySelector('.pin-bub-tail');
+    it.w = 0; it.h = 0; it.bw = 0; it.bh = 0;
+    measurePinItem(it);
+  }
+  function swapActivePin(oldId, newId){
+    var o = oldId != null ? pinItems.get(oldId) : null;
+    var n = pinItems.get(newId);
+    if (o && o !== n) updatePinItemActive(o, false);
+    if (n) updatePinItemActive(n, true);
+    relayoutPins();
+  }
+  /* 반경 원 전체가 헤더·목록 시트·상단 말풍선 여백을 뺀 보이는 영역 안에 쏙 들어오도록 여분 패딩 계산
+     · MapLibre cameraForBounds 는 현재 지도 패딩 n 을 빼고, 추가 패딩 s 만큼 더 좌아서 맞춘 뒤
+       중심점(centerPoint = n 의 중앙) 기준으로 정중앙 정렬한다 → 좌우·상하 대칭 s 로 "모자란 만큼"만 더한다. */
+  function rouletteBandPad(){
+    var cur = (map && map.getPadding) ? map.getPadding() : {top:0, bottom:0, left:0, right:0};
+    var W = mapEl.clientWidth, H = mapEl.clientHeight;
+    var want;
+    if (isDesktop()) {
+      want = {top: hdrClearPx() + 56, bottom: 22, left: 24, right: mapPadRight() + 24};
+    } else {
+      want = {top: hdrBottomPx() + 8 + 56, bottom: collapsedPeekH() + 16, left: 22, right: 22};
+    }
+    var xc = W / 2 + (cur.left - cur.right) / 2;
+    var yc = H / 2 + (cur.top - cur.bottom) / 2;
+    var availW = W - cur.left - cur.right, availH = H - cur.top - cur.bottom;
+    var limitW = Math.max(60, Math.min(2 * (xc - want.left), 2 * (W - xc - want.right)));
+    var limitH = Math.max(60, Math.min(2 * (yc - want.top), 2 * (H - yc - want.bottom)));
+    var sx = Math.max(0, Math.ceil((availW - Math.min(availW, limitW)) / 2));
+    var sy = Math.max(0, Math.ceil((availH - Math.min(availH, limitH)) / 2));
+    return {top: sy, bottom: sy, left: sx, right: sx};
+  }
+  function rouletteFitCamera(){
+    var bb = radiusBBox[S.f.dist] || radiusBBox[500] || radiusBBox[300];
+    if (!bb || !map) return null;
+    var pad = rouletteBandPad();
+    var cam = map.cameraForBounds(bb, {padding: pad, maxZoom: 17});
+    if (!cam) return null;
+    var cur = map.getCenter();
+    var dz = Math.abs(map.getZoom() - cam.zoom);
+    var dm = hav(cur.lat, cur.lng, cam.center.lat, cam.center.lng);
+    return {center: cam.center, zoom: cam.zoom, pad: pad, same: (dz < 0.02 && dm < 4)};
+  }
+  function rouletteHops(cand, n){
+    var hops = [], prev = S.hot;
+    for (var i = 0; i < n; i++) {
+      var pool = cand.filter(function(p){ return p.id !== prev; });
+      var p = pool.length ? pool[Math.floor(Math.random() * pool.length)] : cand[Math.floor(Math.random() * cand.length)];
+      hops.push(p); prev = p.id;
+    }
+    return hops;
+  }
+  function rouletteFinale(p){
+    ROU.active = false; ROU.winner = p.id; ROU.endedAt = Math.round(performance.now() - ROU.startedAt);
+    showHotRing(p, true);                  /* 펄스 링 2회 포함 */
+    var it = pinItems.get(p.id);
+    if (it && it.bub && !prefersReducedMotion()) {
+      it.bub.classList.remove('bounce');
+      void it.bub.offsetWidth;
+      it.bub.classList.add('bounce');
+      var bubRef = it.bub;
+      setTimeout(function(){ if (bubRef) bubRef.classList.remove('bounce'); }, 820);
+    }
+    if (!prefersReducedMotion()) {
+      try { if (navigator.vibrate) navigator.vibrate([10, 40, 20]); } catch (e) {}
+    }
     markHotRow();
-    centerOnStore(p);
     /* v15.1: 랜덤 결과 — 짧은 이름 + 거리·도보 시간을 한 줄로 */
     toast('🎲 ' + p.short + ' · ' + distOf(p) + 'm · 도보 ' + walkOf(p) + '분', function(){ if (S.hot === p.id) openSheet(p.id); }, 5500);
+  }
+  function runRandomRoulette(){
+    cancelRoulette();
+    var my = ROU.seq;
+    var prevHot = S.hot;
+    /* 상세를 보던 중이면 닫고 목록 상태로. 룰렛 중 이전 선택은 비운다 */
+    if (S.sel != null) resetDetail();
+    if (isDesktop() && S.side === 'detail') setSideClasses('list');
+    hideToast(); clearRoute();
+    var cand = randomCandidates(prevHot);        /* 현재 반경·상태 칩·카테고리·검색어·13시 이후 숨김 그대로 */
+    if (!cand.length) { S.hot = null; hideHotRing(); refreshPins(); markHotRow(); toast('조건에 맞는 곳이 없어요 · 반경이나 상태 칩을 넓혀 보세요'); return; }
+    S.hot = null; hideHotRing(); refreshPins(); markHotRow();   /* 전체 뷰로 맞추는 동안 말풍선 없음 */
+    setPeek(false);
+
+    function startPlay(){
+      if (ROU.seq !== my) return;
+      ROU.active = true; ROU.startedAt = performance.now(); ROU.endedAt = 0; ROU.winner = null; ROU.log = []; ROU.hops = [];
+      /* prefers-reduced-motion: 룰렛 호핑·바운스 없이 바로 당첨만 표시 */
+      var hops = (cand.length <= 1 || prefersReducedMotion()) ? [cand[Math.floor(Math.random() * cand.length)]] : rouletteHops(cand, ROU_DELAYS.length);
+      ROU.hops = hops.map(function(p){ return p.id; });
+      var i = 0, prevId = null;
+      function step(){
+        if (ROU.seq !== my) return;
+        var p = hops[i];
+        S.hot = p.id;
+        swapActivePin(prevId, p.id);
+        prevId = p.id;
+        ROU.log.push({id: p.id, t: Math.round(performance.now() - ROU.startedAt)});
+        var wait = ROU_DELAYS[Math.min(i, ROU_DELAYS.length - 1)];
+        if (i >= hops.length - 1) {
+          ROU.timer = setTimeout(function(){ if (ROU.seq !== my) return; rouletteFinale(p); }, wait);
+        } else {
+          ROU.timer = setTimeout(function(){ i += 1; step(); }, wait);
+        }
+      }
+      step();
+    }
+
+    var cam = rouletteFitCamera();
+    if (cam && !cam.same) {
+      /* 현재 반경 원 전체가 들어오는 전체 뷰로 한 번만 맞춘다 — 이후 룰렛 중·당첨 후 이동 없음 */
+      var dur = prefersReducedMotion() ? 0 : 380;
+      map.easeTo({center: cam.center, zoom: cam.zoom, duration: dur, easing: SIDE_EASE, essential: true});
+      ROU.fitTimer = setTimeout(startPlay, dur + 40);
+    } else {
+      startPlay();
+    }
   }
   /* 목록에서 매장 탭: 상세를 열지 않고 랜덤 뽑기처럼 지도만 그 위치로 이동한다.
      · 목록(모바일 peek 드로어·노트북 우측 패널)은 접거나 닫지 않고 지금 상태 그대로 둔다
      · 같은 항목을 한 번 더 탭하거나 토스트·지도 핀을 탭하면 상세가 열린다 */
   function focusListed(id, force){
+    cancelRoulette();
     var p = BYID.get(id);
     if (!p) return;
     if (!force && S.hot === id && S.sel == null) { openSheet(id); return; }   /* 같은 매장 다시 탭 → 상세 */
@@ -2294,9 +2527,7 @@
   }
   $('#fabRandom').addEventListener('click', function(e){
     e.stopPropagation();
-    var p = drawRandom(S.hot);
-    if (p) highlightRandom(p);
-    else toast('조건에 맞는 곳이 없어요 · 반경이나 상태 칩을 넓혀 보세요');
+    runRandomRoulette();
   });
 
   /* ---------- toast (탭 가능한 토스트 포함) ---------- */
@@ -2337,6 +2568,7 @@
   function boot(){
     if (booted || !map) return;
     booted = true;
+    addRadiusLayers();         // v16 ① 반경 300m/500m 실제 원(점선+연한 채우기) — 도로·건물 위, 경로·핀 아래에 깔린다
     map.addSource('route', {type:'geojson', data:{type:'Feature', properties:{color:'#111111'}, geometry:{type:'LineString', coordinates:[]}}});
     map.addLayer({id:'route-casing', type:'line', source:'route', layout:{'line-cap':'round','line-join':'round'}, paint:{'line-color':'#FFFFFF','line-width':5.5,'line-opacity':0.95}});
     map.addLayer({id:'route-dash-dark', type:'line', source:'route', layout:{'line-cap':'round','line-join':'round'}, paint:{'line-color':'#111111','line-width':2.2,'line-opacity':0.9,'line-dasharray':[1.4,2.2]}});
@@ -2353,6 +2585,7 @@
     initSide();                // 데스크톱(>= 900px): 우측 목록 패널 + 지도 패딩 초기화
     centerOnCampus(16);
     zoomClass();
+    applyCampusRingScale();
     initMe();                  // v15: 저장해 둔 내 이름이 있으면 그 이름의 찜·가본 곳 불러오기
     window.__mealLoaded = true;
     hideBoot();
@@ -2398,6 +2631,7 @@
   }
 
   window.__meal = {
+    version: 'v16',
     state: S,
     places: function(){ return PLACES; },
     map: function(){ return map; },
@@ -2411,7 +2645,32 @@
     lateOpenIds: function(){ return PLACES.filter(isLateOpen).map(function(p){ return p.id; }); },
     prevStatusOf: function(p){ return prevStatusOf(p); },
     desktop: function(){ return {desktop: isDesktop(), side: S.side, panelW: panelWidthPx(), padding: map ? map.getPadding() : null}; },
-    dragPanEnabled: function(){ return !!(map && map.dragPan && map.dragPan.isEnabled()); }
+    dragPanEnabled: function(){ return !!(map && map.dragPan && map.dragPan.isEnabled()); },
+    /* v16: 반경 원 레이어·점선 링 축척·랜덤 룰렛 상태(검증용) */
+    radiusInfo: function(){
+      var ids = ['radius-500-fill','radius-300-fill','radius-500-line','radius-300-line'];
+      var out = {dist: S.f.dist, bbox: radiusBBox, layers: [], order: [], paint: {}};
+      if (map) {
+        var style = map.getStyle();
+        out.order = (style.layers || []).map(function(l){ return l.id; });
+        ids.forEach(function(id){
+          if (map.getLayer(id)) {
+            out.layers.push(id);
+            var isLine = id.indexOf('line') >= 0;
+            out.paint[id] = {color: map.getPaintProperty(id, isLine ? 'line-color' : 'fill-color'), opacity: map.getPaintProperty(id, isLine ? 'line-opacity' : 'fill-opacity')};
+            if (isLine) { out.paint[id].width = map.getPaintProperty(id, 'line-width'); out.paint[id].dash = map.getPaintProperty(id, 'line-dasharray'); }
+            out.paint[id].vis = map.getLayoutProperty(id, 'visibility') || 'visible';
+          }
+        });
+      }
+      return out;
+    },
+    ringScale: function(){
+      var k = campusRingScale();
+      var r = pinRingEl ? pinRingEl.getBoundingClientRect() : null;
+      return {zoom: map ? map.getZoom() : null, scale: k, screenRadiusPx: 42 * k, ringBoxPx: r ? Math.round(r.width) : 0};
+    },
+    roulette: function(){ return {active: ROU.active, winner: ROU.winner, hops: ROU.hops.slice(), log: ROU.log.slice(), startedAt: ROU.startedAt, endedAt: ROU.endedAt}; }
   };
 
   /* ---------- 데스크톱 분할 패널 컨트롤 ---------- */
@@ -2450,6 +2709,9 @@
     }
   }
   document.addEventListener('touchstart', stripLockOn, {passive: true});
+  /* v16: 지도를 직접 만짐/누르면(핀 포함) 진행 중 랜덤 룰렛을 즉시 정리하고 정상 동작으로 넘긴다 */
+  mapEl.addEventListener('touchstart', function(){ cancelRoulette(); }, {passive: true});
+  mapEl.addEventListener('mousedown', function(){ cancelRoulette(); }, {passive: true});
   var filterStripEl = $('#filterStrip');
   if (filterStripEl) filterStripEl.addEventListener('touchmove', function(e){
     if (stripTouch.active) e.stopPropagation();             /* 스트립 터치의 이동은 지도로 전파하지 않는다(기본 가로 스크롤은 그대로) */
