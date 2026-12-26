@@ -28,6 +28,12 @@
   var UID_KEY = 'smm_anon_id';           /* 익명 기기 키 — 첫 저장 때 1회 생성, X-User 로 전송 */
   var MYRATE_KEY = 'smm_my_ratings';     /* 이 기기에서 남긴 내 별점 {매장id: 점수} */
   var MYREV_KEY = 'smm_my_review_ids';   /* 이 기기에서 남긴 내 후기 id 목록 */
+  /* v15: 찜·가본 곳·이름 이어보기 */
+  var ME_KEY = 'smm_me_name';            /* 고른 동기 이름(없으면 이름 미선택) */
+  var REVIEW_MIDS_KEY = 'smm_my_review_mids'; /* 내 후기 id → 매장 id (이 기기 가본 곳 계산용) */
+  var UNLINKED_KEY = 'smm_unlinked_visits';   /* 이름 없이 남긴 별점·후기 {매장id: {score?, review?, reviewIds?, at}} */
+  var ROSTER = [];                       /* 동기 명단(가나다순) — /api/load.roster */
+  var EMPTY_SET = new Set();
 
   var mapEl = document.getElementById('map');
   var appEl = document.getElementById('app');
@@ -46,10 +52,20 @@
     sel: null, hot: null, peek: false, side: 'list',
     gps: null, v: null, writing: false,
     myRating: {}, myReviewIds: {}, writingRating: false, writingReview: false, deletingReview: false,
-    hoursEditing: false
+    hoursEditing: false,
+    /* v15: 이름 선택 + 찜/가본 곳 */
+    me: null,                                   /* 고른 이름 (null = 이름 미선택) */
+    quick: null,                                /* null | 'fav' | 'visited' */
+    nameFavs: new Set(), nameVisited: new Set(), nameRatings: {}, nameReviewIds: {},
+    profileFor: null, deviceVisited: new Set(), myReviewMids: {}, unlinked: {},
+    favBusy: false, linking: false, nameSheetOpen: false, pendingFav: null
   };
   loadMyRating();
   loadMyReviewIds();
+  loadMe();
+  loadReviewMids();
+  loadUnlinked();
+  rebuildDeviceVisited();
   window.__mealState = S;
   window.__mealPlaces = PLACES;
 
@@ -280,6 +296,7 @@
     if (d.v != null) S.v = String(d.v);
     CAMPUS = d.campus;
     if (d.cats && d.cats.length) CATS = d.cats;
+    if (Array.isArray(d.roster) && d.roster.length) ROSTER = d.roster.slice();   /* v15: 동기 명단(가나다순) */
     var next = [];
     for (var i = 0; i < d.m.length; i++) {
       var a = d.m[i];
@@ -308,6 +325,7 @@
     PLACES = next;
     BYID = new Map(PLACES.map(function(p){ return [p.id, p]; }));
     window.__mealPlaces = PLACES;
+    syncMyReviewMids();
     if (booted) syncAfterLoad();
     return true;
   }
@@ -783,7 +801,12 @@
     if (S.f.q && hay(p).indexOf(S.f.q) < 0) return false;
     return true;
   }
-  function pass(p){ return !!S.show[p.status] && baseOk(p); }
+  function pass(p){
+    if (!S.show[p.status] || !baseOk(p)) return false;
+    if (S.quick === 'fav' && !(S.me && S.nameFavs.has(p.id))) return false;
+    if (S.quick === 'visited' && !visitedSet().has(p.id)) return false;
+    return true;
+  }
   function sortCmp(a, b){
     if (S.sort === 'rating') {
       /* 별점순: 별점 있는 매장 먼저 → 평균 높은 순 → 후기 많은 순 → 별점 인원 많은 순 → 가까운 순 */
@@ -835,6 +858,7 @@
       if (!hp || !pass(hp)) { S.hot = null; hideHotRing(); if (S.sel == null) clearRoute(); }
     }
     updateStatCounts();
+    updateQuickCounts();
     renderPeek();
     syncPins();                 // GeoJSON 소스 setData 한 번으로 점·라벨 즉시 갱신(GPU)
   }
@@ -851,9 +875,13 @@
     if (rcN > 0 && rvN > 0) rate = '★ ' + fmtAvg(ratingAvg(p)) + ' · 후기 ' + rvN;
     else if (rcN > 0) rate = '★ ' + fmtAvg(ratingAvg(p));
     else if (rvN > 0) rate = '후기 ' + rvN;
+    var flags = '';
+    if (isFavId(p.id)) flags += '<span class="mflag fav" title="찜" aria-label="찜">♥</span>';
+    if (isVisitedId(p.id)) flags += '<span class="mflag vis" title="가본 곳" aria-label="가본 곳">✓</span>';
     return '<div class="row ' + p.status + (p.id === S.hot ? ' hot' : '') + '" data-id="' + p.id + '">' +
       '<div class="mline1">' +
         '<span class="mname rn">' + esc(p.name) + '</span>' +
+        (flags ? '<span class="mflags">' + flags + '</span>' : '') +
         '<span class="rstat ' + p.status + '">' + ST[p.status].short + '</span>' +
       '</div>' +
       '<div class="msub rmeta">' +
@@ -867,6 +895,8 @@
   }
   function capText(n){
     var parts = [];
+    if (S.quick === 'fav') parts.push('찜');
+    if (S.quick === 'visited') parts.push('가본 곳');
     if (S.f.cat) parts.push(CAT_SHORT[S.f.cat] || S.f.cat);
     if (S.f.qRaw) parts.push("'" + S.f.qRaw + "' 검색");
     if (!parts.length) parts.push('전체');
@@ -1068,6 +1098,15 @@
     renderTabs();
     applyFilters();
   });
+  /* v15: 찜 · 가본 곳 모아보기 칩 (하나만 켜짐 — 다시 누르면 해제) */
+  var quickRowEl = $('#quickRow');
+  if (quickRowEl) quickRowEl.addEventListener('click', function(e){
+    var b = e.target.closest('.chip');
+    if (!b) return;
+    toggleQuick(b.dataset.quick);
+  });
+  var meBtnEl = $('#meBtn');
+  if (meBtnEl) meBtnEl.addEventListener('click', function(){ S.pendingFav = null; openNameSheet(); });
   var qEl = $('#q');
   qEl.addEventListener('input', function(){
     S.f.qRaw = qEl.value.trim();
@@ -1175,6 +1214,8 @@
       if (info.breakTime) pills.push({t: '브레이크 ' + info.breakTime, c: ''});
       if (info.lastOrder) pills.push({t: '라스트오더 ' + info.lastOrder, c: ''});
     }
+    /* v15: 별점이나 후기를 남긴 가게 = 가본 곳 */
+    if (isVisitedId(p.id)) pills.push({t: '✓ 가본 곳', c: 'visit'});
     pillsEl.innerHTML = pills.map(function(x){
       return '<span class="hpill' + (x.c ? ' ' + x.c : '') + '">' + esc(x.t) + '</span>';
     }).join('');
@@ -1249,6 +1290,8 @@
       starEl.hidden = true;
     }
     $('#shName').textContent = p.name;
+    /* v15: 찜 버튼 상태 (이름을 고른 사람의 찜 목록) */
+    renderFavBtn(p);
     var stEl = $('#shStTxt');
     stEl.className = 'mstat ' + st.cls;
     stEl.textContent = st.label;
@@ -1282,8 +1325,17 @@
     return ('0' + (dt.getMonth() + 1)).slice(-2) + '.' + ('0' + dt.getDate()).slice(-2);
   }
   function isAnonName(n){ var s = String(n == null ? '' : n).trim(); return !s || s === '익명'; }
+  function renderFavBtn(p){
+    var fb = $('#shFavBtn');
+    if (!fb) return;
+    var on = !!(S.me && S.nameFavs.has(p.id));
+    fb.classList.toggle('on', on);
+    fb.setAttribute('aria-pressed', on ? 'true' : 'false');
+    fb.setAttribute('aria-label', on ? '찜 해제' : '찜하기');
+    $('#shFavTxt').textContent = on ? '찜함' : '찜';
+  }
   function renderRating(p){
-    var mine = S.myRating[String(p.id)] || 0;
+    var mine = myRatingOf(p);
     $$('#shStars .star').forEach(function(b){
       var sc = Number(b.dataset.score);
       b.classList.toggle('on', sc <= mine);
@@ -1294,9 +1346,12 @@
   }
   function reviewRowHtml(r){
     var nick = String(r[0] == null ? '' : r[0]);
-    var mine = !!(r[3] != null && S.myReviewIds[String(r[3])]);
+    var localMine = !!(r[3] != null && S.myReviewIds[String(r[3])]);
+    var nameMine = !!(S.me && r[3] != null && S.nameReviewIds[String(r[3])]);
+    var mine = localMine || nameMine;
     var mark = mine ? '<span class="mymark">내 후기</span>' : '';
-    var del = mine ? '<span class="revsep">·</span><button class="revdel" type="button" data-rid="' + esc(r[3]) + '" aria-label="내 후기 삭제">삭제</button>' : '';
+    /* 삭제는 이 기기에서 남긴 후기만(서버도 user_key 일치만 허용) */
+    var del = localMine ? '<span class="revsep">·</span><button class="revdel" type="button" data-rid="' + esc(r[3]) + '" aria-label="내 후기 삭제">삭제</button>' : '';
     var head = isAnonName(nick)
       ? '<b class="anon">익명</b>' + mark + '<span class="revsep">·</span><span>' + esc(shortDate(r[2])) + '</span>' + del
       : '<b>' + esc(nick) + '</b>' + mark + '<span class="revsep">·</span><span>' + esc(timeAgo(r[2])) + '</span>' + del;
@@ -1327,15 +1382,22 @@
     if (S.writingRating) return;
     var p = BYID.get(mid);
     if (!p) return;
+    var name = S.me || '';
     S.writingRating = true;
     renderRating(p);
-    postJson('api/rating', {merchant_id: mid, score: score, nickname: '익명'}).then(function(j){
+    postJson('api/rating', {merchant_id: mid, score: score, nickname: name || '익명', name: name}).then(function(j){
       S.writingRating = false;
-      saveMyRating(mid, j.score || score);
+      var sc = j.score || score;
+      saveMyRating(mid, sc);
+      if (name) {
+        if (S.me === name) { S.nameRatings[String(mid)] = sc; S.nameVisited.add(mid); }
+        dropUnlinkedScore(mid);
+      } else {
+        markUnlinked(mid, {score: sc});
+      }
       if (j.load) applyLoad(j.load);
-      var pp = BYID.get(mid);
-      if (pp && S.sel === mid) renderRating(pp);
-      toast('★ ' + (j.score || score) + '점을 남겼어요');
+      afterMeChange();
+      toast('★ ' + sc + '점을 남겼어요' + (S.me ? ' · 가본 곳에 담겼어요' : ''));
     }).catch(function(e){
       S.writingRating = false;
       var pp = BYID.get(mid);
@@ -1353,17 +1415,23 @@
     S.writingReview = true;
     var btn = $('#shRevSubmit'); btn.disabled = true;
     var mid = p.id;
-    postJson('api/review', {merchant_id: mid, text: text, nickname: '익명'}).then(function(j){
+    var name = S.me || '';
+    postJson('api/review', {merchant_id: mid, text: text, nickname: name || '익명', name: name}).then(function(j){
       S.writingReview = false; btn.disabled = false;
-      saveMyReviewId(j.review_id);
+      saveMyReviewId(j.review_id, mid);
+      if (name) {
+        if (S.me === name) { S.nameReviewIds[String(j.review_id)] = 1; S.nameVisited.add(mid); }
+      } else {
+        markUnlinked(mid, {reviewId: j.review_id});
+      }
       if (j.load) applyLoad(j.load);
       var pp = BYID.get(mid);
       if (pp && S.sel === mid) {
-        renderSheet(pp);
         $('#shRevInput').value = '';
         var box = $('#shRevList'); if (box) box.scrollTop = 0;
       }
-      toast('한 줄 후기를 남겼어요');
+      afterMeChange();
+      toast(name ? '한 줄 후기를 남겼어요 · 가본 곳에 담겼어요' : '한 줄 후기를 남겼어요');
     }).catch(function(e){
       S.writingReview = false; btn.disabled = false;
       toast(e.message || '후기를 저장하지 못했어요');
@@ -1386,9 +1454,16 @@
     postJson('api/review', {review_id: rid}, 'DELETE').then(function(j){
       S.deletingReview = false;
       removeMyReviewId(rid);
+      unmarkUnlinkedReview(p.id, rid);
+      if (S.me && S.nameReviewIds[String(rid)]) delete S.nameReviewIds[String(rid)];
       if (j.load) applyLoad(j.load);
-      var pp = BYID.get(p.id);
-      if (pp && S.sel === p.id) renderSheet(pp);
+      if (S.me) {
+        /* 이름으로 남긴 후기 삭제 → 가본 곳 다시 계산(남은 별점·후기 기준) */
+        var wanted = S.me;
+        loadProfile(wanted).then(function(){ if (S.me === wanted) afterMeChange(); }, function(){ if (S.me === wanted) afterMeChange(); });
+      } else {
+        afterMeChange();
+      }
       toast('후기를 삭제했어요');
     }).catch(function(e){
       S.deletingReview = false;
@@ -1515,26 +1590,362 @@
       if (Array.isArray(a)) a.forEach(function(x){ var n = Number(x); if (Number.isInteger(n) && n > 0) S.myReviewIds[String(n)] = 1; });
     } catch (e) {}
   }
-  function saveMyReviewId(id){
+  function saveMyReviewId(id, mid){
     var n = Number(id);
     if (!(Number.isInteger(n) && n > 0)) return;
     S.myReviewIds[String(n)] = 1;
+    if (mid != null) saveReviewMid(n, mid);
     try {
       var a = JSON.parse(localStorage.getItem(MYREV_KEY) || '[]');
       if (!Array.isArray(a)) a = [];
       if (a.indexOf(n) < 0) a.push(n);
       localStorage.setItem(MYREV_KEY, JSON.stringify(a.slice(-200)));
     } catch (e) {}
+    rebuildDeviceVisited();
   }
   function removeMyReviewId(id){
     var n = Number(id);
     delete S.myReviewIds[String(n)];
+    removeReviewMid(n);
     try {
       var a = JSON.parse(localStorage.getItem(MYREV_KEY) || '[]');
       if (!Array.isArray(a)) a = [];
       a = a.filter(function(x){ return Number(x) !== n; });
       localStorage.setItem(MYREV_KEY, JSON.stringify(a));
     } catch (e) {}
+    rebuildDeviceVisited();
+  }
+
+  /* =====================================================================
+     v15: 내 이름 선택 · 찜 · 가본 곳(별점/후기 남긴 가게) 이어보기
+     · 이름 미선택: 별점·후기는 예전처럼 '익명'으로 바로 저장되고,
+       가본 곳은 이 기기(localStorage)에만 쌓인다.
+     · 이름 선택: 서버(/api/me?name=)에서 그 이름의 찜·별점·후기·가본 곳을 불러와
+       다른 기기에서도 같은 이름을 고르면 이어진다.
+     ===================================================================== */
+  function loadMe(){
+    try { var n = localStorage.getItem(ME_KEY) || ''; S.me = n || null; } catch (e) { S.me = null; }
+  }
+  function saveMe(){
+    try { if (S.me) localStorage.setItem(ME_KEY, S.me); else localStorage.removeItem(ME_KEY); } catch (e) {}
+  }
+  function isMeName(n){ return !!n && ROSTER.indexOf(n) >= 0; }
+  function loadReviewMids(){
+    try {
+      var o = JSON.parse(localStorage.getItem(REVIEW_MIDS_KEY) || '{}');
+      if (o && typeof o === 'object') Object.keys(o).forEach(function(k){
+        var m = Number(o[k]); if (Number.isInteger(m) && m > 0) S.myReviewMids[String(k)] = m;
+      });
+    } catch (e) {}
+  }
+  function saveReviewMid(id, mid){
+    var n = Number(id), m = Number(mid);
+    if (!(Number.isInteger(n) && n > 0) || !(Number.isInteger(m) && m > 0)) return;
+    S.myReviewMids[String(n)] = m;
+    try { localStorage.setItem(REVIEW_MIDS_KEY, JSON.stringify(S.myReviewMids)); } catch (e) {}
+  }
+  function removeReviewMid(id){
+    delete S.myReviewMids[String(Number(id))];
+    try { localStorage.setItem(REVIEW_MIDS_KEY, JSON.stringify(S.myReviewMids)); } catch (e) {}
+  }
+  function loadUnlinked(){
+    try {
+      var o = JSON.parse(localStorage.getItem(UNLINKED_KEY) || '{}');
+      if (o && typeof o === 'object') Object.keys(o).forEach(function(k){ if (o[k] && typeof o[k] === 'object') S.unlinked[String(k)] = o[k]; });
+    } catch (e) {}
+  }
+  function saveUnlinked(){
+    try { localStorage.setItem(UNLINKED_KEY, JSON.stringify(S.unlinked)); } catch (e) {}
+  }
+  function rebuildDeviceVisited(){
+    var s = new Set();
+    Object.keys(S.myRating).forEach(function(k){ s.add(Number(k)); });
+    Object.keys(S.myReviewIds).forEach(function(id){ var m = S.myReviewMids[String(id)]; if (m) s.add(Number(m)); });
+    S.deviceVisited = s;
+  }
+  /* 이 기기에서 예전(v14)에 남긴 후기도 load 의 rv(id)로 이어 매장을 찾는다 */
+  function syncMyReviewMids(){
+    var changed = false;
+    for (var i = 0; i < PLACES.length; i++) {
+      var p = PLACES[i];
+      for (var j = 0; j < p.rv.length; j++) {
+        var rid = p.rv[j][3];
+        if (rid != null && S.myReviewIds[String(rid)] && !S.myReviewMids[String(rid)]) {
+          S.myReviewMids[String(rid)] = p.id; changed = true;
+        }
+      }
+    }
+    if (changed) { try { localStorage.setItem(REVIEW_MIDS_KEY, JSON.stringify(S.myReviewMids)); } catch (e) {} }
+    rebuildDeviceVisited();
+  }
+  function unlinkedCount(){ return Object.keys(S.unlinked).length; }
+  function markUnlinked(mid, part){
+    var k = String(mid), u = S.unlinked[k] || {};
+    if (part.score) u.score = part.score;
+    if (part.reviewId) {
+      u.reviewIds = (u.reviewIds || []);
+      if (u.reviewIds.indexOf(Number(part.reviewId)) < 0) u.reviewIds.push(Number(part.reviewId));
+      u.review = u.reviewIds.length;
+    }
+    u.at = Date.now();
+    S.unlinked[k] = u;
+    saveUnlinked();
+  }
+  function dropUnlinkedScore(mid){
+    var k = String(mid), u = S.unlinked[k];
+    if (!u || !u.score) return;
+    delete u.score;
+    if (!u.review) delete S.unlinked[k];
+    saveUnlinked();
+  }
+  function unmarkUnlinkedReview(mid, rid){
+    var k = String(mid), u = S.unlinked[k];
+    if (!u) return;
+    if (u.reviewIds) u.reviewIds = u.reviewIds.filter(function(x){ return Number(x) !== Number(rid); });
+    u.review = u.reviewIds ? u.reviewIds.length : Math.max(0, (u.review || 0) - 1);
+    if (!u.score && !u.review) delete S.unlinked[k];
+    saveUnlinked();
+  }
+  function favSet(){ return S.me ? S.nameFavs : EMPTY_SET; }
+  function visitedSet(){ return S.me ? S.nameVisited : S.deviceVisited; }
+  function isFavId(id){ return !!(S.me && S.nameFavs.has(id)); }
+  function isVisitedId(id){ return visitedSet().has(id); }
+  function myRatingOf(p){
+    var k = String(p.id);
+    return S.me ? Number(S.nameRatings[k] || 0) : Number(S.myRating[k] || 0);
+  }
+  function applyProfile(name, j){
+    if (S.me !== name) return;
+    S.nameFavs = new Set((j.favorites || []).map(Number));
+    S.nameVisited = new Set((j.visited || []).map(Number));
+    S.nameRatings = {};
+    Object.keys(j.ratings || {}).forEach(function(k){ var v = Number(j.ratings[k]); if (v >= 1 && v <= 5) S.nameRatings[String(k)] = v; });
+    S.nameReviewIds = {};
+    (j.review_ids || []).forEach(function(id){ S.nameReviewIds[String(id)] = 1; });
+    S.profileFor = name;
+  }
+  function clearNameData(){
+    S.nameFavs = new Set(); S.nameVisited = new Set(); S.nameRatings = {}; S.nameReviewIds = {}; S.profileFor = null;
+  }
+  function loadProfile(name){
+    if (!name) return Promise.resolve(null);
+    return fetch('api/me?name=' + encodeURIComponent(name), {cache: 'no-store'}).then(function(r){
+      return r.json().catch(function(){ return null; }).then(function(j){
+        if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || '이름 정보를 불러오지 못했어요');
+        return j;
+      });
+    }).then(function(j){ applyProfile(name, j); return j; });
+  }
+  function updateMeBtn(){
+    var b = $('#meBtn');
+    if (!b) return;
+    var on = !!S.me;
+    b.classList.toggle('on', on);
+    $('#meBtnTxt').textContent = on ? S.me : '내 이름';
+    b.setAttribute('aria-label', on ? ('내 이름 ' + S.me + ' · 눌러서 바꾸기') : '내 이름 선택');
+    b.title = on ? ('내 이름: ' + S.me) : '내 이름 선택 (찜·가본 곳 이어보기)';
+  }
+  function updateQuickCounts(){
+    var fs = favSet(), vs = visitedSet(), nf = 0, nv = 0;
+    for (var i = 0; i < PLACES.length; i++) {
+      var p = PLACES[i];
+      if (!baseOk(p)) continue;
+      if (fs.has(p.id)) nf++;
+      if (vs.has(p.id)) nv++;
+    }
+    var cf = $('#cntFav'), cv = $('#cntVis');
+    if (cf) cf.textContent = nf;
+    if (cv) cv.textContent = nv;
+    $$('#quickRow .chip').forEach(function(b){
+      var on = S.quick === b.dataset.quick;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.setAttribute('aria-label', b.dataset.quick === 'fav' ? ('찜 ' + nf + '곳') : ('가본 곳 ' + nv + '곳'));
+    });
+  }
+  function afterMeChange(){
+    updateMeBtn();
+    updateQuickCounts();
+    applyFilters();
+    if (S.sel != null) { var sp = BYID.get(S.sel); if (sp) renderSheet(sp); }
+  }
+  function toggleQuick(kind){
+    if (S.quick === kind) { S.quick = null; applyFilters(); return; }
+    if (kind === 'fav' && !S.me) { S.pendingFav = null; toast('이름을 고르면 내 찜을 모아 볼 수 있어요'); openNameSheet(); return; }
+    var set = kind === 'fav' ? favSet() : visitedSet(), cnt = 0;
+    for (var i = 0; i < PLACES.length; i++) { var p = PLACES[i]; if (baseOk(p) && set.has(p.id)) cnt++; }
+    if (!cnt) {
+      toast(kind === 'fav' ? '찜한 곳이 아직 없어요 · 가게 상세에서 ♥ 찜을 눌러 보세요' : '별점이나 후기를 남기면 가본 곳에 담겨요');
+      return;
+    }
+    S.quick = kind;
+    applyFilters();
+  }
+  function offerLinkToast(name){
+    var n = unlinkedCount();
+    if (!name || !n) return false;
+    toast(name + '에 연결 안 된 별점·후기 ' + n + '곳 · 연결하기', function(){ linkUnlinked(); }, 6500);
+    return true;
+  }
+  function doFavorite(mid, on, quiet){
+    if (!S.me || S.favBusy) return Promise.resolve(false);
+    var name = S.me;
+    S.favBusy = true;
+    if (on) S.nameFavs.add(mid); else S.nameFavs.delete(mid);
+    afterMeChange();
+    return postJson('api/me', {action: 'favorite', name: name, merchant_id: mid, on: !!on}).then(function(j){
+      S.favBusy = false;
+      if (S.me === name && Array.isArray(j.favorites)) S.nameFavs = new Set(j.favorites.map(Number));
+      afterMeChange();
+      if (!quiet) toast(on ? (name + ' 이름으로 찜했어요') : '찜을 해제했어요');
+      return true;
+    }).catch(function(e){
+      S.favBusy = false;
+      if (S.me === name) { if (on) S.nameFavs.delete(mid); else S.nameFavs.add(mid); }
+      afterMeChange();
+      toast(e.message || '찜을 저장하지 못했어요');
+      return false;
+    });
+  }
+  function toggleFav(mid){
+    var p = BYID.get(mid);
+    if (!p) return;
+    if (!S.me) {
+      S.pendingFav = mid;
+      openNameSheet();
+      return;
+    }
+    doFavorite(mid, !S.nameFavs.has(mid));
+  }
+  function renderNameList(){
+    var qEl = $('#nameQ');
+    if (!qEl) return;
+    var q = String(qEl.value || '').replace(/\s+/g, '').toLowerCase();
+    var list = ROSTER.filter(function(n){ return !q || n.toLowerCase().indexOf(q) >= 0; });
+    var box = $('#nameList');
+    if (!list.length) {
+      box.innerHTML = '<div class="ns-empty">' + (ROSTER.length ? ('\'' + esc(qEl.value.trim()) + '\' 검색 결과가 없어요') : '명단을 불러오지 못했어요') + '</div>';
+      return;
+    }
+    box.innerHTML = list.map(function(n){
+      var sel = S.me === n;
+      return '<button class="ns-item' + (sel ? ' sel' : '') + '" type="button" data-name="' + esc(n) + '" aria-pressed="' + (sel ? 'true' : 'false') + '">' +
+        '<span class="ns-nm">' + esc(n) + '</span>' + (sel ? '<span class="ns-ck" aria-hidden="true">✓</span>' : '') + '</button>';
+    }).join('');
+  }
+  function updateNameSheetBanner(){
+    var el = $('#nameUnlinked');
+    if (!el) return;
+    var n = unlinkedCount();
+    if (!n) { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    el.innerHTML = '<span>이 기기에서 이름 없이 남긴 별점·후기 <b>' + n + '곳</b>' + (S.me ? '' : ' · 이름을 고르면 연결할 수 있어요') + '</span>' +
+      (S.me ? '<button type="button" class="ns-linkbtn" id="nameLinkBtn">' + esc(S.me) + '에 연결</button>' : '');
+  }
+  function openNameSheet(){
+    S.nameSheetOpen = true;
+    hideToast();                       /* 시트 하단 '선택 안 함' 버튼을 토스트가 가리지 않게 */
+    var q = $('#nameQ'); if (q) q.value = '';
+    renderNameList();
+    updateNameSheetBanner();
+    $('#nameSheet').classList.add('open');
+    $('#nameSheet').setAttribute('aria-hidden', 'false');
+    $('#nameScrim').classList.add('open');
+  }
+  function closeNameSheet(keepPending){
+    S.nameSheetOpen = false;
+    if (!keepPending) S.pendingFav = null;
+    $('#nameSheet').classList.remove('open');
+    $('#nameSheet').setAttribute('aria-hidden', 'true');
+    $('#nameScrim').classList.remove('open');
+  }
+  function chooseName(name){
+    var pf = S.pendingFav;
+    S.pendingFav = null;
+    closeNameSheet(true);
+    if (name != null && !isMeName(name)) return;
+    if (name === S.me) {
+      if (pf != null) doFavorite(pf, true);
+      return;
+    }
+    S.me = name || null;
+    saveMe();
+    clearNameData();
+    if (!S.me && S.quick === 'fav') S.quick = null;
+    updateMeBtn();
+    if (!S.me) {
+      afterMeChange();
+      toast('이름 선택을 해제했어요');
+      return;
+    }
+    var wanted = S.me;
+    updateQuickCounts(); applyFilters();
+    loadProfile(wanted).then(function(){
+      if (S.me !== wanted) return;
+      afterMeChange();
+      if (pf != null) {
+        doFavorite(pf, true, true).then(function(ok){
+          if (S.me !== wanted) return;
+          if (!offerLinkToast(wanted) && ok) toast(wanted + ' 이름으로 찜했어요');
+        });
+        return;
+      }
+      if (!offerLinkToast(wanted)) toast(wanted + ' 이름으로 이어 볼게요');
+    }).catch(function(e){
+      if (S.me !== wanted) return;
+      afterMeChange();
+      toast(e.message || '이름 정보를 불러오지 못했어요');
+    });
+  }
+  function linkUnlinked(){
+    if (!S.me || S.linking) return;
+    var name = S.me, n = unlinkedCount();
+    S.linking = true;
+    postJson('api/me', {action: 'link', name: name}).then(function(j){
+      S.linking = false;
+      if (j.load) applyLoad(j.load);
+      if (j.profile && S.me === name) applyProfile(name, j.profile);
+      S.unlinked = {};
+      saveUnlinked();
+      afterMeChange();
+      updateNameSheetBanner();
+      var c = ((j.linked && j.linked.ratings) || 0) + ((j.linked && j.linked.reviews) || 0);
+      toast('이 기기의 기록 ' + (c || n) + '개를 ' + name + '에 연결했어요');
+    }).catch(function(e){
+      S.linking = false;
+      toast(e.message || '연결하지 못했어요');
+    });
+  }
+  function initMe(){
+    if (S.me && !isMeName(S.me)) { S.me = null; saveMe(); }
+    updateMeBtn();
+    updateQuickCounts();
+    if (!S.me) return;
+    var wanted = S.me;
+    loadProfile(wanted).then(function(){
+      if (S.me !== wanted) return;
+      afterMeChange();
+      offerLinkToast(wanted);
+    }).catch(function(e){
+      if (S.me === wanted) toast(e.message || '이름 정보를 불러오지 못했어요');
+    });
+  }
+  var shFavBtnEl = $('#shFavBtn');
+  if (shFavBtnEl) shFavBtnEl.addEventListener('click', function(){ if (S.sel != null) toggleFav(S.sel); });
+  var nameSheetEl = $('#nameSheet');
+  if (nameSheetEl) {
+    nameSheetEl.addEventListener('click', function(e){
+      var it = e.target.closest('.ns-item');
+      if (it) { chooseName(it.getAttribute('data-name')); return; }
+      if (e.target.closest('#nameClear')) { chooseName(null); return; }
+      if (e.target.closest('#nameClose')) { closeNameSheet(); return; }
+      if (e.target.closest('#nameLinkBtn')) { linkUnlinked(); return; }
+    });
+    var nqEl = $('#nameQ');
+    if (nqEl) nqEl.addEventListener('input', renderNameList);
+    var nscEl = $('#nameScrim');
+    if (nscEl) nscEl.addEventListener('click', function(){ closeNameSheet(); });
+    document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && S.nameSheetOpen) closeNameSheet(); });
   }
   function postJson(path, body, method){
     return fetch(path, {
@@ -1761,14 +2172,14 @@
     toastAction = null;
     clearTimeout(toastTimer);
   }
-  function toast(msg, action){
+  function toast(msg, action, ms){
     var el = $('#toast');
     el.textContent = msg;
     el.classList.add('show');
     el.classList.toggle('tappable', !!action);
     toastAction = action || null;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function(){ el.classList.remove('show', 'tappable'); toastAction = null; }, action ? 4500 : 2200);
+    toastTimer = setTimeout(function(){ el.classList.remove('show', 'tappable'); toastAction = null; }, ms || (action ? 4500 : 2200));
   }
   $('#toast').addEventListener('click', function(){
     var fn = toastAction;
@@ -1800,11 +2211,14 @@
     measurePinChrome();
     renderTabs();
     updateStatCounts();
+    updateQuickCounts();
+    updateMeBtn();
     applyFilters();            // peek 행을 먼저 채워 실제 peek 높이로 --peek-h 를 맞춘 뒤 지도 중심을 잡는다
     syncChrome();
     initSide();                // 데스크톱(>= 900px): 우측 목록 패널 + 지도 패딩 초기화
     centerOnCampus(16);
     zoomClass();
+    initMe();                  // v15: 저장해 둔 내 이름이 있으면 그 이름의 찜·가본 곳 불러오기
     window.__mealLoaded = true;
     hideBoot();
     if (document.fonts && document.fonts.ready) {

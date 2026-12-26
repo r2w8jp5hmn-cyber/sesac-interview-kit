@@ -31,6 +31,16 @@ const MAX_ADDR = 80;
 const MAX_MEMO = 80;
 const MAX_HOURS = 60;
 
+/* v15: 새싹 금천 동기 명단(가나다순) — 좌석표 39명.
+   마니또 앱(manitto-ping.vercel.app)은 이름+개인 PIN 로그인 뒤에만 명단이 보여 공개 목록을 읽지 못했다.
+   이름 선택(찜·가본 곳 이어보기)의 허용 목록이기도 하다. */
+const ROSTER = [
+  '강신욱', '김남영', '김도현', '김재겸', '김지수', '김진민', '김혜인', '문경수', '박유안', '박현준',
+  '백두현', '백원중', '변지원', '서준혁', '신채현', '안강현', '안재연', '엄서윤', '유현서', '윤로운',
+  '이규빈', '이상원', '이서윤', '이종명', '이종석', '이진권', '이태현', '이홍길', '임성민', '장은서',
+  '전재헌', '정민수', '조영', '최대한', '한정원', '허가림', '홍주영', '황동명', '황세은',
+];
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS merchants(
@@ -73,8 +83,12 @@ CREATE TABLE IF NOT EXISTS reviews(
   nickname TEXT NOT NULL,
   text TEXT NOT NULL,
   user_key TEXT NOT NULL DEFAULT '',
+  person_name TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );
+-- v15 가산 컬럼: 이름을 고른 사람이 남긴 별점·후기에 이름(person_name)을 함께 기록한다(기존 행은 '')
+ALTER TABLE reviews ADD COLUMN IF NOT EXISTS person_name TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_reviews_person ON reviews(person_name);
 CREATE INDEX IF NOT EXISTS idx_reviews_mid ON reviews(merchant_id, id);
 CREATE TABLE IF NOT EXISTS reactions(
   merchant_id INTEGER NOT NULL,
@@ -87,10 +101,20 @@ CREATE TABLE IF NOT EXISTS ratings(
   merchant_id INTEGER NOT NULL,
   user_key TEXT NOT NULL,
   nickname TEXT NOT NULL,
+  person_name TEXT NOT NULL DEFAULT '',
   score SMALLINT NOT NULL CHECK (score BETWEEN 1 AND 5),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   PRIMARY KEY (merchant_id, user_key)
+);
+ALTER TABLE ratings ADD COLUMN IF NOT EXISTS person_name TEXT NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_ratings_person ON ratings(person_name);
+-- v15: 찜 — 이름(person_name) × 매장(merchant_id). 기존 테이블은 그대로 두고 가산만 한다.
+CREATE TABLE IF NOT EXISTS favorites(
+  person_name TEXT NOT NULL,
+  merchant_id INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (person_name, merchant_id)
 );
 CREATE TABLE IF NOT EXISTS events(
   id BIGSERIAL PRIMARY KEY,
@@ -279,7 +303,7 @@ async function buildLoad(client) {
     if (Object.keys(d).length) dyn[String(mid)] = d;
   }
   const v = await currentVersion(client);
-  return { campus: CAMPUS, cats: CATS, m: m, dyn: dyn, v: v };
+  return { campus: CAMPUS, cats: CATS, m: m, dyn: dyn, v: v, roster: ROSTER };
 }
 
 /**
@@ -832,8 +856,107 @@ function kstNowString() {
   return d.toISOString().replace('T', ' ').slice(0, 19) + ' KST';
 }
 
+// ------------------------------------------------------------ v15: 이름 선택(찜·가본 곳·별점·후기 이어보기)
+
+/** 명단(ROSTER)에 있는 이름이면 그대로, 아니면 '' */
+function rosterName(v) {
+  const s = cleanText(v, 20);
+  return ROSTER.indexOf(s) >= 0 ? s : '';
+}
+
+/** 사람 프로필: 찜 목록 · 이 이름으로 남긴 별점/후기 · 가본 곳(합집합) */
+async function readProfile(name, uk) {
+  await ensureReady();
+  const client = await getPool().connect();
+  try {
+    const favs = (await client.query(
+      'SELECT merchant_id FROM favorites WHERE person_name=$1 ORDER BY merchant_id',
+      [name]
+    )).rows.map(function (r) { return Number(r.merchant_id); });
+    const ratings = {};
+    for (const r of (await client.query(
+      'SELECT DISTINCT ON (merchant_id) merchant_id, score FROM ratings WHERE person_name=$1 ORDER BY merchant_id, updated_at DESC, created_at DESC',
+      [name]
+    )).rows) {
+      ratings[String(r.merchant_id)] = Number(r.score);
+    }
+    const rv = (await client.query(
+      'SELECT id, merchant_id FROM reviews WHERE person_name=$1 ORDER BY id',
+      [name]
+    )).rows;
+    const visitedSet = {};
+    Object.keys(ratings).forEach(function (k) { visitedSet[k] = 1; });
+    const reviewIds = [];
+    for (const r of rv) {
+      visitedSet[String(r.merchant_id)] = 1;
+      reviewIds.push(Number(r.id));
+    }
+    let thumbs = [];
+    if (uk) {
+      thumbs = (await client.query('SELECT merchant_id FROM reactions WHERE user_key=$1', [uk])).rows
+        .map(function (r) { return Number(r.merchant_id); });
+    }
+    return {
+      name: name,
+      favorites: favs,
+      ratings: ratings,
+      review_ids: reviewIds,
+      visited: Object.keys(visitedSet).map(Number).sort(function (a, b) { return a - b; }),
+      thumbs: thumbs,
+    };
+  } finally {
+    client.release();
+  }
+}
+
+/** 찜 켜기/끄기 → 최신 찜 목록. append-only/개인 데이터라 meta.version 은 올리지 않는다 */
+async function setFavorite(name, mid, on) {
+  await ensureReady();
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    const ex = await client.query('SELECT 1 FROM merchants WHERE id=$1', [mid]);
+    if (ex.rowCount === 0) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    if (on) {
+      await client.query(
+        'INSERT INTO favorites(person_name, merchant_id, created_at) VALUES ($1,$2,$3) ON CONFLICT (person_name, merchant_id) DO NOTHING',
+        [name, mid, nowIso()]
+      );
+    } else {
+      await client.query('DELETE FROM favorites WHERE person_name=$1 AND merchant_id=$2', [name, mid]);
+    }
+    const favs = (await client.query(
+      'SELECT merchant_id FROM favorites WHERE person_name=$1 ORDER BY merchant_id',
+      [name]
+    )).rows.map(function (r) { return Number(r.merchant_id); });
+    await client.query('COMMIT');
+    return favs;
+  } catch (e) {
+    try { await client.query('ROLLBACK'); } catch (_) {}
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+/** 이 기기(user_key)가 이름 없이 남긴 별점·후기를 이름에 연결한다(withWrite 트랜잭션 안에서 호출) */
+async function applyDeviceLink(client, name, uk) {
+  const r1 = await client.query(
+    "UPDATE ratings SET person_name=$1, nickname=$1 WHERE user_key=$2 AND person_name=''",
+    [name, uk]
+  );
+  const r2 = await client.query(
+    "UPDATE reviews SET person_name=$1, nickname=$1 WHERE user_key=$2 AND person_name=''",
+    [name, uk]
+  );
+  return { ratings: r1.rowCount || 0, reviews: r2.rowCount || 0 };
+}
+
 module.exports = {
-  CAMPUS, CATS, STATUS_CHARS,
+  CAMPUS, CATS, STATUS_CHARS, ROSTER, rosterName, readProfile, setFavorite, applyDeviceLink,
   MAX_NICK, MAX_NOTE, MAX_REVIEW, MAX_NAME, MAX_ADDR, MAX_MEMO, MAX_HOURS,
   EVENT_NAMES, MAX_EVENTS_BATCH, EVENT_LABELS,
   ensureReady, readLoad, withWrite, attachLoad, buildLoad, bumpVersion, merchantExists, readThumbs, getMerchantForEdit,

@@ -10,6 +10,8 @@ Neon Postgres에 쌓이고, 모두의 화면에 15초 이내(또는 화면을 �
 
 ## 구조
 
+> **v15 (2026-12-26, main)** — `찜` + `가본 곳` + 동기 이름 선택(이어보기). 로그인·비밀번호 없이 헤더 검색창 오른쪽 **`내 이름`** 버튼 → 동기 이름 선택 시트(가나다순 39명 · 검색 · `선택 안 함(해제)`)에서 이름을 고르면 `localStorage`(`smm_me_name`)에 기억되고, 그 이름의 찜·별점·후기·가본 곳을 서버(`GET /api/me?name=`)에서 불러와 다른 기기에서 같은 이름을 골라도 이어진다. **이름 없이도 별점·후기는 그대로 저장**(익명, 이 기기에서만 가본 곳)되고, 나중에 이름을 고르면 이 기기에 이름 없이 남긴 별점·후기 수를 알려 주고 토스트·시트 배너 한 번으로 그 이름에 연결한다(`POST /api/me {action:'link'}`). 상세 시트 매장명 오른쪽 **`♥ 찜`** 토글(이름 미선택이면 이름 시트를 먼저 띄우고 고르면 바로 찜). **별점이나 한 줄 후기를 남기면 자동으로 `가본 곳`** (시트 `✓ 가본 곳` 배지, 목록 행 `♥`/`✓`, 상단 필터 줄 맨 앞 `♥ 찜 N`·`✓ 가본 곳 N` 칩 — 하나만 켜지며 지도 핀·목록을 함께 필터링, 캡션 `찜 · N곳`). 서버: `favorites(person_name, merchant_id)` 테이블 신설, `ratings`·`reviews`에 `person_name` 컬럼 가산(`ALTER TABLE ... ADD COLUMN IF NOT EXISTS`, 기존 행은 `''`), `/api/load`에 `roster`(39명) 추가, `POST /api/rating`·`/api/review`가 `name`(명단 이름)을 받으면 `nickname`·`person_name`에 기록, `DELETE /api/review`는 기존처럼 그 기기(`user_key`)가 남긴 글만 삭제. 명단은 좌석표 39명 기준(마니또 앱은 이름+PIN 로그인 뒤에만 명단이 보여 공개 목록을 확인하지 못함 — 좌석표에 없는 캡처 작성자 `이종혁`은 제외).
+>
 > **v14 (2026-12-26, main)** — 지도 마커를 네이티브 `circle`/`symbol` 레이어에서 **HTML 오버레이(`.pin-layer`)**로 교체했다. **A안**: 흰 원형 이모지 핀(32px, 테두리 2.5px=식권 상태색 `#16a34a`/`#2563eb`/`#9ca3af`/`#dc2626`, 아래 꼬리, 카테고리 이모지 `🍚🍜🍣🍝🍢🍗🍺☕`) + 박스 없는 헤일로 맨글씨(12px Bold, 흰 외곽 2px, 핀 바로 아래 중앙; 그 자리가 막히면 아래 좌우→위→좌/우로 비켜 배치하고 그래도 안 되면 숨김 — 우선순위 별점 > 상태 g/b/c > 거리, 핀은 유지) + 선택된 가게(핀 탭·목록 탭·랜덤 뽑기 동일)는 고대비 검정 알약 말풍선 `[이모지 짧은가게명 · ★5.0]` + 꼬리 + 앵커 점 + `[🏫 새싹 금천 | 출발]` 검정 배지·꼬리·위치 점·점선 반경 링. 지도 라벨용 `shortName(name, cat)`은 괄호 지점명·지점 접미사(서울가산점·독산점·독산직영점… )·수식어(불맛전문 등)·카테고리 글자(자작나무 카페→자작나무)를 줄인 표시 전용으로, DB 원본 `merchants.name`은 건드리지 않는다. 별점 있는 가게는 이름 옆 `★5.0`(앰버 `#B45309`). 지도 바닥은 Cool Gray 그대로. 핀 박스는 `window.__mealPinInfo`로 확인 가능.
  **v14.1 (2026-12-26)**: iOS 핀치줌·화면 확대 버그 수정 — 핀 오버레이(`.pin-layer`)를 `#map` 바로 밑이 아니라 MapLibre 캔버스 컨테이너(`map.getCanvasContainer()`) 안에 붙여 핀·라벨·말풍선 위에서 시작한 터치도 지도 핀치줌·드래그로 처리되고(MapLibre 핸들러는 캔버스 컨테이너에 포함된 터치만 지도 제스처로 센다), 오버레이 전 요소 `touch-action:none`, `html,body` `touch-action:pan-x pan-y` + `gesturestart/gesturechange` preventDefault + viewport `maximum-scale=1, user-scalable=no`로 페이지 자체 확대를 막고, 검색·후기·영업시간 입력을 `font-size:16px`로 올려 iOS 포커스 자동 확대를 없앴다. 핀치 직후 400ms 동안은 합성 click을 무시한다.
 >
@@ -19,16 +21,18 @@ Neon Postgres에 쌓이고, 모두의 화면에 15초 이내(또는 화면을 �
 - `public/images/categories/*.jpg` — 랜덤 뽑기 결과 카드용 카테고리 대표 음식 이미지 7장(720×405, 한식/중식/일식/양식/분식·간편식/치킨·피자 + 기본 fallback). 실제 매장 음식 사진이 아니며 화면에 `대표 이미지` 배지와 안내 문구를 함께 표시한다.
 - `api/*.js` — Vercel Node 서버리스 함수 (총 12개, Hobby 플랜 한도 12개 꽉 참 — 새 함수를 늘리지 않는다)
   - `GET  /api/load[?v=<버전>]` — 전체 스냅샷. 버전이 그대로면 `{v, same:true}`만 (폴링 트래픽 절약). `dyn`에 가산 키 `rt`=`[평균, 인원]`·`rc`=후기 수, `rv` 4번째 값으로 리뷰 id 포함(기존 앱은 무시). **v13**: `hr`=사용자가 수정한 영업시간(`merchants.hours`), `hb`=수정한 사람, `ha`=수정 시각(ISO) — 없으면 앱은 기존 정적 `real_info_25.json` 영업시간을 쓴다. 상태는 `g/b/y/r`에 `c`(문 닫음 제보·최신 기록 우선)가 더해졌다
-  - `GET  /api/me` — 내가 👍 누른 매장 (`X-User` 헤더)
+  - `GET  /api/me[?name=김지수]` — (v15) `?name=`이 있으면 그 이름의 프로필 `{favorites, ratings, review_ids, visited, thumbs}`(찜·가본 곳·내 별점·내 후기 id — 다른 기기에서도 이어보기). 없으면 기존처럼 내가 👍 누른 매장 (`X-User` 헤더)
+  - `POST /api/me` — (v15) `{action:'favorite', name, merchant_id, on}` 찜 켜기/끄기 → `{favorites}` · `{action:'link', name}` 이 기기가 이름 없이 남긴 별점·후기를 그 이름에 연결 → `{linked, profile, load}`. 이름은 명단(ROSTER)에 있는 이름만 허용
   - `POST /api/verify` · `POST /api/verify/undo` · `POST /api/verify/delete` — `status`는 `g`(비플식권 성공)·`r`(결제 거절)·`c`(문 닫음). `c`도 `logs`에 기록되고 최신 기록이 현재 상태가 된다(되돌리기·삭제 동일)
-  - `POST /api/rating` — 1~5 별점 upsert (`merchant_id, score, nickname?` → `{ok, score, avg, count, load}`). 기기 키는 `X-User`(v2의 `smm_anon_id`) 또는 본문 `client_id`, 없으면 `n:익명`
-  - `POST /api/review` · `DELETE /api/review` — 후기 추가(닉네임 없으면 `'익명'`, `{ok, review_id, load}`) / 본인 후기 삭제(`{review_id}` → `user_key` 일치할 때만, 아니면 403·없으면 404). 같은 파일에서 처리해 함수 수 유지
+  - `POST /api/rating` — 1~5 별점 upsert (`merchant_id, score, nickname?, name?` → `{ok, score, avg, count, load}`). 기기 키는 `X-User`(v2의 `smm_anon_id`) 또는 본문 `client_id`, 없으면 `n:익명`. (v15) `name`을 보내면 `person_name`에 기록(나중에 익명으로 다시 눌러도 기존 `person_name` 유지)
+  - `POST /api/review` · `DELETE /api/review` — 후기 추가(닉네임 없으면 `'익명'`, `{ok, review_id, load}`) / 본인 후기 삭제(`{review_id}` → `user_key` 일치할 때만, 아니면 403·없으면 404). 같은 파일에서 처리해 함수 수 유지. (v15) `name`을 보내면 `nickname`·`person_name`에 그 이름을 기록
   - `POST /api/thumb` (v2 UI에서는 안 씀)
   - `POST /api/merchants` · `POST /api/merchant/edit` — `edit`는 `address`·`custom_map_url`에 더해 `hours`(영업시간, 최대 60자)를 받는다. 빈 문자열이면 사용자 수정값(`hours`/`hours_by`/`hours_at`)을 비워 기본 정보로 되돌린다. v13에서 `merchants`에 `hours`·`hours_by`·`hours_at` 컬럼을 `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`로 가산(기존 데이터 무변경)
   - `POST /api/event` — 행동 로그 1건(또는 최대 20건 배열)을 `events` 테이블에 저장. `event_name` 화이트리스트 + 길이 제한
   - `GET  /api/stats?key=<STATS_KEY>` — 관리자 전용 통계 리포트 (기본 HTML, `?format=json` 이면 JSON). 키는 `STATS_KEY` 환경변수(미설정 시 기본값)로만 확인하고 프론트엔드에는 넣지 않는다
 - `lib/db.js` — Neon Postgres 스키마·시드·스냅샷 빌드. 쓰기는 트랜잭션 + `meta.version` 증가.
-  - `ratings` 테이블 (v8 가산 전용) — `(merchant_id, user_key)` 기본키, `score SMALLINT CHECK (1..5)`, `nickname`, `created_at`, `updated_at`. `CREATE TABLE IF NOT EXISTS`라 기존 테이블·`main`에 영향 없음
+  - `ratings` 테이블 (v8 가산 전용) — `(merchant_id, user_key)` 기본키, `score SMALLINT CHECK (1..5)`, `nickname`, `created_at`, `updated_at`. `CREATE TABLE IF NOT EXISTS`라 기존 테이블·`main`에 영향 없음. (v15) `person_name TEXT NOT NULL DEFAULT ''` 가산
+  - `favorites` 테이블 (v15 가산 전용) — `(person_name, merchant_id)` 기본키, `created_at`. 이름별 찜 목록. `reviews`에도 `person_name` 컬럼 가산
   - `events` 테이블 — `page_view`, `filter_change`, `search`, `random_open`, `random_reroll`, `merchant_open`, `map_click`, `fav_toggle`, `visited_toggle`, `top5_open` 을 익명 기기키(`user_key`)·세션키(`session_id`)와 함께 기록 (앱 데이터 변경이 아니므로 `meta.version` 은 올리지 않음)
   - `/api/stats` 집계 — KST 시간대별 분포·점심 피크(11~13시) 비중, 기능별 사용량, 랜덤→지도 클릭 전환율, 평균 다시 뽑기 횟수, 765곳 검증 현황, 최근 30일 DAU/이벤트 추이, 좋아요/지도 클릭 TOP 10
 - `lib/seed.json` — 초기 765곳 (Pickle 미니앱 `seed.py`에서 추출)
