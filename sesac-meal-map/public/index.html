@@ -119,6 +119,16 @@ a{color:inherit;}
 .catrow .tbtn:active{transform:scale(.97);}
 .catrow .tbtn[aria-pressed="true"]{color:var(--label);font-weight:800;}
 .catrow .tbtn[aria-pressed="true"]::after{content:"";position:absolute;left:0;right:0;bottom:5px;height:2px;border-radius:1px;background:var(--label);}
+/* v16.1: 카테고리 제외 — 제외 칩은 회색+취소선+× (탭하면 다시 포함), '− 제외' 모드에서 어떤 카테고리든 1탭 제외/해제 */
+.catrow .tbtn .exmark{display:none;margin-left:3px;font-size:10px;font-weight:800;line-height:1;vertical-align:1px;color:#9CA3AF;text-decoration:none;}
+.catrow .tbtn.excl{color:#9CA3AF;text-decoration:line-through;text-decoration-thickness:1px;}
+.catrow .tbtn.excl .exmark{display:inline;}
+.catrow .tbtn.excl[aria-pressed="true"]::after{display:none;}
+.catrow .tbtn.exclmode{display:inline-flex;align-items:center;height:26px;padding:0 9px;border:1px dashed rgba(17,24,39,.24);border-radius:999px;font-size:12px;font-weight:700;color:var(--label-2);border-radius:999px;}
+.catrow .tbtn.exclmode[aria-pressed="true"]{background:#111827;border:1px solid #111827;color:#fff;font-weight:800;}
+.catrow .tbtn.exclmode[aria-pressed="true"]::after{display:none;}
+.catrow.excl-mode .tbtn:not(.exclmode){padding:0 8px 2px;border-radius:999px;background:rgba(17,24,39,.055);}
+.catrow.excl-mode .tbtn:not(.exclmode)::after{display:none;}
 
 /* ===== map chrome — 원형 화이트 버튼 2개 스택(랜덤 + 내 위치) ===== */
 .mapctl{position:absolute;right:12px;bottom:calc(var(--peek-h) + 14px);z-index:430;display:flex;flex-direction:column;align-items:center;gap:8px;transition:opacity .15s;}
@@ -574,15 +584,17 @@ a{color:inherit;}
       </div>
       <span class="vdiv" aria-hidden="true"></span>
       <div class="catrow" id="catRow" role="group" aria-label="카테고리">
-        <button class="tbtn" data-cat="" type="button" aria-pressed="true">전체</button>
-        <button class="tbtn" data-cat="한식" type="button" aria-pressed="false">한식</button>
-        <button class="tbtn" data-cat="중식" type="button" aria-pressed="false">중식</button>
-        <button class="tbtn" data-cat="일식" type="button" aria-pressed="false">일식</button>
-        <button class="tbtn" data-cat="양식" type="button" aria-pressed="false">양식</button>
-        <button class="tbtn" data-cat="분식·간편식" type="button" aria-pressed="false">분식</button>
-        <button class="tbtn" data-cat="치킨·피자" type="button" aria-pressed="false">치킨</button>
-        <button class="tbtn" data-cat="주점" type="button" aria-pressed="false">주점</button>
-        <button class="tbtn" data-cat="카페·제과" type="button" aria-pressed="false">카페</button>
+        <button class="tbtn" data-cat="" data-label="전체" type="button" aria-pressed="true">전체</button>
+        <button class="tbtn" data-cat="한식" data-label="한식" type="button" aria-pressed="false">한식<span class="exmark" aria-hidden="true">×</span></button>
+        <button class="tbtn" data-cat="중식" data-label="중식" type="button" aria-pressed="false">중식<span class="exmark" aria-hidden="true">×</span></button>
+        <button class="tbtn" data-cat="일식" data-label="일식" type="button" aria-pressed="false">일식<span class="exmark" aria-hidden="true">×</span></button>
+        <button class="tbtn" data-cat="양식" data-label="양식" type="button" aria-pressed="false">양식<span class="exmark" aria-hidden="true">×</span></button>
+        <button class="tbtn" data-cat="분식·간편식" data-label="분식" type="button" aria-pressed="false">분식<span class="exmark" aria-hidden="true">×</span></button>
+        <button class="tbtn" data-cat="치킨·피자" data-label="치킨" type="button" aria-pressed="false">치킨<span class="exmark" aria-hidden="true">×</span></button>
+        <button class="tbtn" data-cat="주점" data-label="주점" type="button" aria-pressed="false">주점<span class="exmark" aria-hidden="true">×</span></button>
+        <button class="tbtn" data-cat="카페·제과" data-label="카페" type="button" aria-pressed="false">카페<span class="exmark" aria-hidden="true">×</span></button>
+        <!-- v16.1: 제외 모드 토글 — 켜면 어떤 카테고리든 1탭으로 제외/해제 (기본 제외: 카페·주점) -->
+        <button class="tbtn exclmode" id="btnExclMode" type="button" aria-pressed="false" title="제외 모드 — 카테고리를 눌러 제외/해제">− 제외</button>
       </div>
     </div>
   </header>

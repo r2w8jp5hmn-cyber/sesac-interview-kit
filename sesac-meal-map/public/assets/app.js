@@ -46,7 +46,8 @@
   var map = null, booted = false, lastZoomBucket = null, dataSeq = 0;
 
   var S = {
-    f: {dist:500, cat:null, q:'', qRaw:''},     /* 기본 반경 500m (점심 1시간 기준) */
+    /* v16.1: excluded = 제외 카테고리(기본 카페·주점) — 지도·목록·랜덤·카운트 모두에서 제외, exclMode = '− 제외' 토글 */
+    f: {dist:500, cat:null, excluded:new Set(['카페·제과', '주점']), exclMode:false, q:'', qRaw:''},     /* 기본 반경 500m (점심 1시간 기준) */
     show: {g:true, b:true, y:false, r:false, c:true},   /* 기본 노출: 🟢·🔵·⚪(문 닫음) */
     sort: 'dist',
     sel: null, hot: null, peek: false, side: 'list',
@@ -405,14 +406,16 @@
 
   /* =====================================================================
      v16 ① 실제 반경 300m / 500m 원 (MapLibre GeoJSON 레이어 — 실제 미터 축척)
-     · 새싹 금천 중심 128각형 Polygon: 300m 원(틸 #0f766e 점선+연한 채우기),
-       500m 원(슬레이트 블루 #2563eb 점선 + 300~500m 도넛 채우기 — 겹침 없음)
+     · 새싹 금천 중심 128각형 Polygon: 300m 원 + 500m 원(300~500m 도넛 채우기 — 겹침 없음)
+     · v16.1: 초록(비플식권)·파랑(제로페이)·빨강 핀색과 겹치지 않게 색 교체 …
+       300m = 은은한 앰버/골드 #a16207, 500m = 뮤트 라벤더 #7c6b98
+       점선은 더 연하고 자잘하게 (dash [1.5,2.2] / [1.5,2.4], 1.1~1.3px / 1.05~1.25px)
      · 도로·건물 위, HTML 핀 오버레이 아래. 선택된 반경 쪽 선을 더 선명하게 강조.
      ===================================================================== */
   var RADIUS_GEO_N = 128;
   var RADIUS_PAINT = {
-    300: {line:'#0f766e', offOp:0.5, onOp:0.85, offW:1.5, onW:2.0, offFill:0.05, onFill:0.075},
-    500: {line:'#2563eb', offOp:0.34, onOp:0.78, offW:1.4, onW:1.9, offFill:0.03, onFill:0.05}
+    300: {line:'#a16207', offOp:0.36, onOp:0.55, offW:1.1, onW:1.3, offFill:0.04, onFill:0.055},
+    500: {line:'#7c6b98', offOp:0.28, onOp:0.48, offW:1.05, onW:1.25, offFill:0.03, onFill:0.042}
   };
   var radiusBBox = {};
   function destPoint(lat, lon, bearingDeg, distM){
@@ -455,10 +458,10 @@
   function addRadiusLayers(){
     if (!map || !CAMPUS || map.getSource('radius-geo')) return;
     map.addSource('radius-geo', {type:'geojson', data: buildRadiusGeoJson()});
-    map.addLayer({id:'radius-500-fill', type:'fill', source:'radius-geo', filter:['==', ['get', 'k'], '500ring'], paint:{'fill-color':'#2563eb', 'fill-opacity':0.045}});
-    map.addLayer({id:'radius-300-fill', type:'fill', source:'radius-geo', filter:['==', ['get', 'k'], '300'], paint:{'fill-color':'#0f766e', 'fill-opacity':0.06}});
-    map.addLayer({id:'radius-500-line', type:'line', source:'radius-geo', filter:['==', ['get', 'k'], '500'], layout:{'line-cap':'butt', 'line-join':'round'}, paint:{'line-color':'#2563eb', 'line-opacity':0.45, 'line-width':1.5, 'line-dasharray':[4, 3]}});
-    map.addLayer({id:'radius-300-line', type:'line', source:'radius-geo', filter:['==', ['get', 'k'], '300'], layout:{'line-cap':'butt', 'line-join':'round'}, paint:{'line-color':'#0f766e', 'line-opacity':0.55, 'line-width':1.6, 'line-dasharray':[3, 2.5]}});
+    map.addLayer({id:'radius-500-fill', type:'fill', source:'radius-geo', filter:['==', ['get', 'k'], '500ring'], paint:{'fill-color':'#7c6b98', 'fill-opacity':0.042}});
+    map.addLayer({id:'radius-300-fill', type:'fill', source:'radius-geo', filter:['==', ['get', 'k'], '300'], paint:{'fill-color':'#a16207', 'fill-opacity':0.055}});
+    map.addLayer({id:'radius-500-line', type:'line', source:'radius-geo', filter:['==', ['get', 'k'], '500'], layout:{'line-cap':'butt', 'line-join':'round'}, paint:{'line-color':'#7c6b98', 'line-opacity':0.48, 'line-width':1.25, 'line-dasharray':[1.5, 2.4]}});
+    map.addLayer({id:'radius-300-line', type:'line', source:'radius-geo', filter:['==', ['get', 'k'], '300'], layout:{'line-cap':'butt', 'line-join':'round'}, paint:{'line-color':'#a16207', 'line-opacity':0.55, 'line-width':1.3, 'line-dasharray':[1.5, 2.2]}});
     syncRadiusStyle();
   }
   /* 선택된 반경(300m/500m) 쪽 선·채우기를 살짝 더 선명하게, 반대쪽은 은은하게
@@ -489,8 +492,8 @@
     var k = campusRingScale();
     pinRingEl.style.transform = 'scale(' + k.toFixed(4) + ')';
     pinRingEl.setAttribute('data-scale', k.toFixed(3));
-    /* 점선 간격·굵기를 화면 픽셀 기준으로 유지(링이 작아져도 단정하게) */
-    if (pinRingCircleEl) pinRingCircleEl.setAttribute('stroke-dasharray', (3.2 / k).toFixed(2) + ' ' + (4.8 / k).toFixed(2));
+    /* 점선 간격·굵기를 화면 픽셀 기준으로 유지(링이 작아져도 단정하게) — v16.1: 더 연하고 자잘하게 2.2/3.4 */
+    if (pinRingCircleEl) pinRingCircleEl.setAttribute('stroke-dasharray', (2.2 / k).toFixed(2) + ' ' + (3.4 / k).toFixed(2));
   }
 
   /* =====================================================================
@@ -526,7 +529,7 @@
     pinLayer.className = 'pin-layer';
     pinLayer.innerHTML =
       '<svg class="c-ring" width="92" height="92" viewBox="-46 -46 92 92" aria-hidden="true">' +
-        '<circle r="42" fill="rgba(17,24,39,0.05)" stroke="rgba(17,24,39,0.34)" stroke-width="1.6" stroke-dasharray="3.2 4.8" stroke-linecap="round" vector-effect="non-scaling-stroke"/>' +
+        '<circle r="42" fill="rgba(17,24,39,0.035)" stroke="rgba(17,24,39,0.24)" stroke-width="1.3" stroke-dasharray="2.2 3.4" stroke-linecap="round" vector-effect="non-scaling-stroke"/>' +
       '</svg>' +
       '<div class="c-dot" aria-hidden="true"></div>' +
       '<div class="c-badge" aria-hidden="true"><span class="e">🏫</span><span class="t"></span><span class="sub">출발</span></div>' +
@@ -898,6 +901,7 @@
   function hay(p){ return (p.name + ' ' + p.addr + ' ' + p.cat).toLowerCase(); }
   function baseOk(p){
     if (distOf(p) > S.f.dist) return false;                 // 활성 반경(300m/500m) 안의 매장만
+    if (S.f.excluded && S.f.excluded.has(p.cat)) return false;  // v16.1: 제외 카테고리(기본 카페·주점)
     if (S.f.cat && p.cat !== S.f.cat) return false;
     if (S.f.q && hay(p).indexOf(S.f.q) < 0) return false;
     if (isLateOpen(p) && !S.f.q) return false;              // v15.1: 13:00 이후 오픈 가게는 검색할 때만 보인다
@@ -1010,6 +1014,9 @@
     if (S.f.cat) parts.push(CAT_SHORT[S.f.cat] || S.f.cat);
     if (S.f.qRaw) parts.push("'" + S.f.qRaw + "' 검색");
     if (!parts.length) parts.push('전체');
+    if (S.f.excluded && S.f.excluded.size) {
+      parts.push(Array.from(S.f.excluded).map(function(c){ return CAT_SHORT[c] || c; }).join('·') + ' 제외');
+    }
     parts.push(n + '곳');
     return parts.join(' · ');
   }
@@ -1155,10 +1162,23 @@
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+    var exclMode = !!S.f.exclMode;
+    var catRowEl = $('#catRow');
+    if (catRowEl) catRowEl.classList.toggle('excl-mode', exclMode);
     $$('#catRow .tbtn').forEach(function(b){
-      var on = (S.f.cat === (b.dataset.cat || null));
+      if (b.id === 'btnExclMode') {
+        b.classList.toggle('on', exclMode);
+        b.setAttribute('aria-pressed', exclMode ? 'true' : 'false');
+        return;
+      }
+      var cat = b.dataset.cat || null;
+      var isEx = !!cat && S.f.excluded.has(cat);
+      var on = cat ? (!isEx && S.f.cat === cat) : !S.f.cat;
+      b.classList.toggle('excl', isEx);
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      var lb = b.dataset.label || cat || '전체';
+      b.setAttribute('aria-label', isEx ? (lb + ' 제외됨 — 탭하면 다시 포함') : lb);
     });
     $$('#statRow .chip').forEach(function(b){
       var on = !!S.show[b.dataset.st];
@@ -1200,7 +1220,33 @@
     var b = e.target.closest('.tbtn');
     if (!b) return;
     cancelRoulette();
-    S.f.cat = b.dataset.cat || null;
+    if (b.id === 'btnExclMode') {
+      /* v16.1: 제외 모드 — 켜면 어떤 카테고리든 1탭으로 제외↔포함 */
+      S.f.exclMode = !S.f.exclMode;
+      renderTabs();
+      toast(S.f.exclMode ? '제외 모드 · 카테고리를 눌러 제외/해제' : '제외 모드 꺼짐 · 카테고리를 누르면 그 카테고리만');
+      return;
+    }
+    var cat = b.dataset.cat || null;
+    if (S.f.exclMode) {
+      /* 제외 모드: 전체 = 제외 없음(모두 포함), 카테고리 칩 = 제외 ↔ 포함 토글 */
+      if (!cat) { S.f.excluded.clear(); }
+      else if (S.f.excluded.has(cat)) { S.f.excluded.delete(cat); }
+      else { S.f.excluded.add(cat); if (S.f.cat === cat) S.f.cat = null; }
+      renderTabs();
+      applyFilters();
+      return;
+    }
+    if (!cat) { S.f.cat = null; renderTabs(); applyFilters(); return; }
+    if (S.f.excluded.has(cat)) {
+      /* 제외된 칩을 한 번 탭 → 제외 해제(다시 포함)하고 전체 목록으로 */
+      S.f.excluded.delete(cat);
+      S.f.cat = null;
+      renderTabs();
+      applyFilters();
+      return;
+    }
+    S.f.cat = (S.f.cat === cat) ? null : cat;
     renderTabs();
     applyFilters();
   });
@@ -2310,13 +2356,17 @@
 
   /* ---------- in-map random (탭 없이 지도 위에서 바로) ---------- */
   function basePool(){
+    /* v16.1: 카페·주점 등 제외 카테고리는 baseOk(S.f.excluded)가 맡는다 — 제외를 풀면 랜덤 후보에도 들어온다 */
     return PLACES.filter(function(p){
-      return p.cat !== '카페·제과' && p.cat !== '주점' && p.status !== 'r' && p.status !== 'c';
+      return p.status !== 'r' && p.status !== 'c';
     });
   }
   function randomCandidates(excludeId){
     // 현재 반경(500m/300m)·상태 칩·카테고리·검색어 필터를 그대로 존중한다
-    var cand = basePool().filter(pass);
+    // v16.1: 별점 데이터가 있고(count > 0) 평균이 3.0 미만인 가게는 추천에서 제외 — 별점 없는 가게(count === 0)는 그대로 후보
+    var cand = basePool().filter(pass).filter(function(p){
+      return !(ratingCount(p) > 0 && ratingAvg(p) < 3);
+    });
     if (excludeId != null) {
       var noPrev = cand.filter(function(p){ return p.id !== excludeId; });
       if (noPrev.length) cand = noPrev;
@@ -2368,8 +2418,9 @@
   }
   /* =====================================================================
      v16 ② 전체 뷰 고정 랜덤 뽑기 룰렛
-     · 먼저 현재 반경(300m/500m) 원 전체가 보이는 전체 뷰로 한 번 맞추고(이미 그 뷰면 생략),
-       룰렛 도중과 당첨 후에도 지도는 그 전체 뷰 그대로 고정(확대 이동 없음)
+     · v16.1: 먼저 '아예 제일 축소한' minZoom(14.2) 뷰로 한 번에 맞추고(새싹 금천을 헤더·하단 목록 시트를
+       뺀 보이는 띠의 가운데에 — 300m·500m 선택 모두 동일, 이미 그 뷰면 이동 생략),
+       룰렛 도중과 당첨 후에도 지도는 그 뷰 그대로 고정(확대 이동 없음)
      · 검정 선택 말풍선만 후보들 사이를 빠르게→천천히 감속하며 이동
      · 당첨 순간: 말풍선 3회 감쇠 바운스 · 핀 자리 펄스 링 2회 · 짧은 진동 1회 · 하단 토스트 1줄
      ===================================================================== */
@@ -2401,37 +2452,23 @@
     if (n) updatePinItemActive(n, true);
     relayoutPins();
   }
-  /* 반경 원 전체가 헤더·목록 시트·상단 말풍선 여백을 뺀 보이는 영역 안에 쏙 들어오도록 여분 패딩 계산
-     · MapLibre cameraForBounds 는 현재 지도 패딩 n 을 빼고, 추가 패딩 s 만큼 더 좌아서 맞춘 뒤
-       중심점(centerPoint = n 의 중앙) 기준으로 정중앙 정렬한다 → 좌우·상하 대칭 s 로 "모자란 만큼"만 더한다. */
+  /* v16.1: 랜덤 뽑기 전체 뷰 — 반경 원에 살짝 맞추는 대신 '아예 제일 축소한' minZoom(14.2) 뷰로 한 번에.
+     새싹 금천을 헤더·하단 목록 시트(데스크톱은 상단 헤더·우측 패널)를 뺀 보이는 띠의 가운데에 놓는다.
+     · easeTo({center, zoom, padding}) 는 패딩을 뺀 영역의 중앙에 center 가 오도록 맞춘다(패딩은 이후에도 유지). */
   function rouletteBandPad(){
-    var cur = (map && map.getPadding) ? map.getPadding() : {top:0, bottom:0, left:0, right:0};
-    var W = mapEl.clientWidth, H = mapEl.clientHeight;
-    var want;
     if (isDesktop()) {
-      want = {top: hdrClearPx() + 56, bottom: 22, left: 24, right: mapPadRight() + 24};
-    } else {
-      want = {top: hdrBottomPx() + 8 + 56, bottom: collapsedPeekH() + 16, left: 22, right: 22};
+      return {top: hdrClearPx(), bottom: 16, left: 0, right: mapPadRight()};
     }
-    var xc = W / 2 + (cur.left - cur.right) / 2;
-    var yc = H / 2 + (cur.top - cur.bottom) / 2;
-    var availW = W - cur.left - cur.right, availH = H - cur.top - cur.bottom;
-    var limitW = Math.max(60, Math.min(2 * (xc - want.left), 2 * (W - xc - want.right)));
-    var limitH = Math.max(60, Math.min(2 * (yc - want.top), 2 * (H - yc - want.bottom)));
-    var sx = Math.max(0, Math.ceil((availW - Math.min(availW, limitW)) / 2));
-    var sy = Math.max(0, Math.ceil((availH - Math.min(availH, limitH)) / 2));
-    return {top: sy, bottom: sy, left: sx, right: sx};
+    return {top: hdrBottomPx() + 8, bottom: collapsedPeekH() + 6, left: 0, right: 0};
   }
   function rouletteFitCamera(){
-    var bb = radiusBBox[S.f.dist] || radiusBBox[500] || radiusBBox[300];
-    if (!bb || !map) return null;
+    if (!map || !CAMPUS) return null;
     var pad = rouletteBandPad();
-    var cam = map.cameraForBounds(bb, {padding: pad, maxZoom: 17});
-    if (!cam) return null;
+    var z = (map.getMinZoom && isFinite(map.getMinZoom())) ? map.getMinZoom() : 14.2;
     var cur = map.getCenter();
-    var dz = Math.abs(map.getZoom() - cam.zoom);
-    var dm = hav(cur.lat, cur.lng, cam.center.lat, cam.center.lng);
-    return {center: cam.center, zoom: cam.zoom, pad: pad, same: (dz < 0.02 && dm < 4)};
+    var dz = Math.abs(map.getZoom() - z);
+    var dm = hav(cur.lat, cur.lng, CAMPUS.lat, CAMPUS.lon);
+    return {center: {lng: CAMPUS.lon, lat: CAMPUS.lat}, zoom: z, pad: pad, same: (dz < 0.02 && dm < 2)};
   }
   function rouletteHops(cand, n){
     var hops = [], prev = S.hot;
@@ -2500,9 +2537,9 @@
 
     var cam = rouletteFitCamera();
     if (cam && !cam.same) {
-      /* 현재 반경 원 전체가 들어오는 전체 뷰로 한 번만 맞춘다 — 이후 룰렛 중·당첨 후 이동 없음 */
+      /* v16.1: minZoom(14.2) 전체 뷰로 한 번만 맞춘다(캠퍼스 중심) — 이후 룰렛 중·당첨 후 이동 없음 */
       var dur = prefersReducedMotion() ? 0 : 380;
-      map.easeTo({center: cam.center, zoom: cam.zoom, duration: dur, easing: SIDE_EASE, essential: true});
+      map.easeTo({center: cam.center, zoom: cam.zoom, padding: cam.pad, duration: dur, easing: SIDE_EASE, essential: true});
       ROU.fitTimer = setTimeout(startPlay, dur + 40);
     } else {
       startPlay();
@@ -2632,7 +2669,7 @@
   }
 
   window.__meal = {
-    version: 'v16',
+    version: 'v16.1',
     state: S,
     places: function(){ return PLACES; },
     map: function(){ return map; },
@@ -2647,6 +2684,8 @@
     prevStatusOf: function(p){ return prevStatusOf(p); },
     desktop: function(){ return {desktop: isDesktop(), side: S.side, panelW: panelWidthPx(), padding: map ? map.getPadding() : null}; },
     dragPanEnabled: function(){ return !!(map && map.dragPan && map.dragPan.isEnabled()); },
+    /* v16.1: 랜덤 후보(3.0 미만 제외) 검증용 — 현재 필터·반경 반영, id 목록만 반환 */
+    randomCandidates: function(excludeId){ return randomCandidates(excludeId).map(function(p){ return p.id; }); },
     /* v16: 반경 원 레이어·점선 링 축척·랜덤 룰렛 상태(검증용) */
     radiusInfo: function(){
       var ids = ['radius-500-fill','radius-300-fill','radius-500-line','radius-300-line'];
