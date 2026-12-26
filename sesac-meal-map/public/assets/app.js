@@ -11,14 +11,15 @@
   var fmt = function(n){ return Number(n).toLocaleString('ko-KR'); };
   var esc = function(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
 
-  /* 실서비스 상태 4단계: 🟢 비플식권 성공 · 🔵 제로페이 최근 결제 · 🟡 가맹점 등록 · 🔴 결제 거절 */
+  /* 상태 5단계: 🟢 비플식권 성공 · 🔵 제로페이 최근 결제 · 🟡 가맹점 등록 · 🔴 결제 거절 · ⚪ 문 닫음(제보) */
   var ST = {
     g: {t:'비플식권 성공', label:'비플식권', short:'성공', cls:'g'},
     b: {t:'제로페이 결제', label:'제로페이', short:'결제', cls:'b'},
     y: {t:'가맹점 등록', label:'가맹점', short:'등록', cls:'y'},
-    r: {t:'결제 거절', label:'결제거절', short:'거절', cls:'r'}
+    r: {t:'결제 거절', label:'결제거절', short:'거절', cls:'r'},
+    c: {t:'문 닫음', label:'문 닫음', short:'문 닫음', cls:'c'}
   };
-  var STATUS_RANK = {g:0, b:1, y:2, r:3};
+  var STATUS_RANK = {g:0, b:1, y:2, r:3, c:4};
   var CATKEY = {'한식':'korean','중식':'chinese','일식':'japanese','양식':'western','분식·간편식':'snack','치킨·피자':'chicken'};
   var CAT_SHORT = {'분식·간편식':'분식','치킨·피자':'치킨','카페·제과':'카페'};
   var IMG_DIR = 'images/categories/';
@@ -40,11 +41,12 @@
 
   var S = {
     f: {dist:500, cat:null, q:'', qRaw:''},     /* 기본 반경 500m (점심 1시간 기준) */
-    show: {g:true, b:true, y:false, r:false},   /* 실서비스 기본 노출: 🟢·🔵 */
+    show: {g:true, b:true, y:false, r:false, c:true},   /* 기본 노출: 🟢·🔵·⚪(문 닫음) */
     sort: 'dist',
     sel: null, hot: null, peek: false, side: 'list',
     gps: null, v: null, writing: false,
-    myRating: {}, myReviewIds: {}, writingRating: false, writingReview: false, deletingReview: false
+    myRating: {}, myReviewIds: {}, writingRating: false, writingReview: false, deletingReview: false,
+    hoursEditing: false
   };
   loadMyRating();
   loadMyReviewIds();
@@ -263,7 +265,9 @@
         cat: catName, cshort: CAT_SHORT[catName] || catName, catKey: CATKEY[catName] || 'default',
         addr: a[2] ? String(a[2]) : '', dist: dist, status: st, base: ST[a[7]] ? String(a[7]) : st,
         phone: a[6] ? String(a[6]) : '', lat: lat, lon: lon,
-        rt: rt, rc: (isFinite(rc) && rc > 0) ? rc : 0, rv: rv
+        rt: rt, rc: (isFinite(rc) && rc > 0) ? rc : 0, rv: rv,
+        /* 사용자가 수정한 영업시간(dyn.hr) — 없으면 정적 real_info_25의 영업시간을 쓴다 */
+        hrs: (dy && dy.hr) ? String(dy.hr) : '', hb: (dy && dy.hb) ? String(dy.hb) : '', ha: (dy && dy.ha) ? String(dy.ha) : ''
       });
     }
     next.sort(function(x, y){ return x.dist - y.dist || x.id - y.id; });
@@ -356,12 +360,13 @@
   function dotColorExpr(){
     return ['match', ['get', 'status'],
       'g', 'rgba(72,121,96,0.82)', 'b', 'rgba(64,98,140,0.80)',
-      'y', 'rgba(160,128,66,0.80)', 'r', 'rgba(150,72,68,0.80)', 'rgba(64,98,140,0.80)'];
+      'y', 'rgba(160,128,66,0.80)', 'r', 'rgba(150,72,68,0.80)',
+      'c', 'rgba(107,114,128,0.75)', 'rgba(64,98,140,0.80)'];
   }
   function inkColorExpr(){
     return ['match', ['get', 'status'],
       'g', '#264D3B', 'b', '#264166',
-      'y', '#5A4628', 'r', '#6E2C2C', '#1F242B'];
+      'y', '#5A4628', 'r', '#6E2C2C', 'c', '#4B5563', '#1F242B'];
   }
   function isFlag(v){ return ['==', ['get', v], 1]; }
   /* v10: 줌 비례 크기 — 최소 줌 z14.2 에서는 기존 크기 그대로, 확대할수록(z16 → z17 → z18) 커진다.
@@ -644,7 +649,7 @@
     if (rcN > 0 && rvN > 0) rate = '★ ' + fmtAvg(ratingAvg(p)) + ' · 후기 ' + rvN;
     else if (rcN > 0) rate = '★ ' + fmtAvg(ratingAvg(p));
     else if (rvN > 0) rate = '후기 ' + rvN;
-    return '<div class="row ' + p.status + '" data-id="' + p.id + '">' +
+    return '<div class="row ' + p.status + (p.id === S.hot ? ' hot' : '') + '" data-id="' + p.id + '">' +
       '<div class="mline1">' +
         '<span class="mname rn">' + esc(p.name) + '</span>' +
         '<span class="rstat ' + p.status + '">' + ST[p.status].short + '</span>' +
@@ -791,8 +796,8 @@
   $('#peekList').addEventListener('click', function(e){
     var go = e.target.closest('.rgo');
     var row = e.target.closest('.row');
-    if (go) { e.stopPropagation(); openSheet(Number(go.dataset.map)); return; }
-    if (row) openSheet(Number(row.dataset.id));
+    if (go) { e.stopPropagation(); focusListed(Number(go.dataset.map), true); return; }
+    if (row) focusListed(Number(row.dataset.id), false);
   });
 
   /* ---------- header controls ---------- */
@@ -819,12 +824,13 @@
     });
   }
   function updateStatCounts(){
-    var c = {g:0, b:0, y:0, r:0};
+    var c = {g:0, b:0, y:0, r:0, c:0};
     PLACES.forEach(function(p){ if (baseOk(p)) c[p.status] = (c[p.status] || 0) + 1; });
     $('#cntG').textContent = c.g;
     $('#cntB').textContent = c.b;
     $('#cntY').textContent = c.y;
     $('#cntR').textContent = c.r;
+    $('#cntC').textContent = c.c;
     $$('#statRow .chip').forEach(function(b){
       var code = b.dataset.st;
       b.setAttribute('aria-label', ST[code].t + ' ' + (c[code] || 0) + '곳');
@@ -919,22 +925,27 @@
     if (m) return m[1] + '~' + (m[2] ? '익일 ' : '') + m[3];
     return s.length > 12 ? s.slice(0, 11) + '…' : s;
   }
-  /* 한 줄에 담지 못한 요일별·복수 시간대는 작은 상세 줄로 보존.
-     단일 시간대 + 요일 접두사(예: '월~토 16:00~22:30')는 휴무/경고 배지가 보완하므로 생략한다. */
-  function hoursDetailOf(h){
-    if (!h) return '';
-    var s = String(h).trim();
-    if (/^24시간/.test(s)) return s.indexOf('연중무휴') >= 0 ? '연중무휴' : '';
-    var body = s.replace(/^매일\s*/, '');
-    if (body === compactHours(s)) return '';
-    if (!/[·(]/.test(body)) return '';
-    return s;
+  /* 영업시간: 사용자가 수정한 DB 값(p.hrs)이 있으면 그것이 우선, 없으면 가까운 25곳 정적 정보(real_info_25) */
+  function effectiveHours(p){
+    if (p.hrs) return { text: p.hrs, edited: true };
+    var info = realInfoOf(p);
+    if (info && info.hoursVerified && info.hours) return { text: String(info.hours), edited: false };
+    return { text: '', edited: false };
+  }
+  function shortDateTime(iso){
+    var t = Date.parse(iso);
+    if (!t) return '';
+    var dt = new Date(t);
+    return (dt.getMonth() + 1) + '/' + dt.getDate() + ' ' + ('0' + dt.getHours()).slice(-2) + ':' + ('0' + dt.getMinutes()).slice(-2);
   }
   function renderRealInfo(p){
     var info = realInfoOf(p);
+    var hrs = effectiveHours(p);
     var menuEl = $('#shMenu'), menuNoteEl = $('#shMenuNote');
     var metaHrsEl = $('#shMetaHours'), metaDotEl = $('#shDotHrs');
-    var pillsEl = $('#shHoursPills'), detailEl = $('#shHoursDetail'), noteEl = $('#shHoursNote');
+    var pillsEl = $('#shHoursPills'), noteEl = $('#shHoursNote');
+    var hrsValEl = $('#shHoursVal'), hrsTagEl = $('#shHoursTag'), hrsEditEl = $('#shHoursEditBtn');
+    var hrsFormEl = $('#shHoursForm'), hrsInputEl = $('#shHoursInput');
     if (info && info.menuVerified && info.menu && info.menu.length) {
       menuEl.innerHTML = info.menu.map(function(m){
         return '<div class="mrow"><span class="mnm">' + esc(m[0]) + '</span><span class="mpr">' + esc(fmt(m[1])) + '원</span></div>';
@@ -949,32 +960,72 @@
     } else {
       menuNoteEl.hidden = true; menuNoteEl.textContent = '';
     }
-    if (!info) {
-      metaHrsEl.textContent = ''; metaHrsEl.hidden = true; metaDotEl.hidden = true;
-      pillsEl.hidden = true; pillsEl.innerHTML = '';
-      detailEl.textContent = ''; detailEl.hidden = true;
-      noteEl.hidden = true; noteEl.textContent = '';
-      return;
-    }
-    var ch = (info.hoursVerified && info.hours) ? compactHours(info.hours) : '';
+    var ch = hrs.text ? compactHours(hrs.text) : '';
     metaHrsEl.textContent = ch;
     metaHrsEl.hidden = !ch;
     metaDotEl.hidden = !ch;
+    /* 휴무·브레이크·라스트오더 경고 배지는 정적 조사(real_info_25)에만 있다 — 사용자가 영업시간을 고쳤으면 그 값이 우선이라 숨긴다 */
     var pills = [];
-    if (info.warn) pills.push({t: info.warn, c: 'warn'});
-    if (info.closed) pills.push({t: info.closed + ' 휴무', c: 'warn'});
-    if (info.breakTime) pills.push({t: '브레이크 ' + info.breakTime, c: ''});
-    if (info.lastOrder) pills.push({t: '라스트오더 ' + info.lastOrder, c: ''});
+    if (info && !hrs.edited) {
+      if (info.warn) pills.push({t: info.warn, c: 'warn'});
+      if (info.closed) pills.push({t: info.closed + ' 휴무', c: 'warn'});
+      if (info.breakTime) pills.push({t: '브레이크 ' + info.breakTime, c: ''});
+      if (info.lastOrder) pills.push({t: '라스트오더 ' + info.lastOrder, c: ''});
+    }
     pillsEl.innerHTML = pills.map(function(x){
       return '<span class="hpill' + (x.c ? ' ' + x.c : '') + '">' + esc(x.t) + '</span>';
     }).join('');
     pillsEl.hidden = !pills.length;
-    var det = (info.hoursVerified && info.hours) ? hoursDetailOf(info.hours) : '';
-    detailEl.textContent = det;
-    detailEl.hidden = !det;
-    if (info.note) { noteEl.textContent = info.note; noteEl.hidden = false; }
+    /* 영업시간 줄 — 지금 쓰이는 영업시간 전체(없으면 미등록) + 수정 버튼 */
+    hrsValEl.textContent = hrs.text || '미등록';
+    hrsValEl.classList.toggle('none', !hrs.text);
+    hrsTagEl.hidden = !hrs.edited;
+    hrsTagEl.title = hrs.edited ? ((p.hb ? p.hb + ' · ' : '') + (p.ha ? shortDateTime(p.ha) : '') + ' 수정').trim() : '';
+    hrsFormEl.hidden = !S.hoursEditing;
+    hrsEditEl.hidden = !!S.hoursEditing;
+    if (!S.hoursEditing) hrsInputEl.value = '';
+    if (info && info.note) { noteEl.textContent = info.note; noteEl.hidden = false; }
     else { noteEl.hidden = true; noteEl.textContent = ''; }
   }
+  /* ---------- 영업시간 수정 (POST /api/merchant/edit hours) — 비우면 기본 정보로 되돌림 ---------- */
+  function openHoursEdit(){
+    var p = S.sel != null ? BYID.get(S.sel) : null;
+    if (!p) return;
+    S.hoursEditing = true;
+    var form = $('#shHoursForm'), input = $('#shHoursInput');
+    input.value = effectiveHours(p).text;
+    form.hidden = false;
+    $('#shHoursEditBtn').hidden = true;
+    try { input.focus(); } catch (e) {}
+    if (input.scrollIntoView) { try { input.scrollIntoView({block: 'nearest'}); } catch (e) {} }
+  }
+  function closeHoursEdit(){
+    S.hoursEditing = false;
+    var p = S.sel != null ? BYID.get(S.sel) : null;
+    if (p) renderRealInfo(p);
+    else { $('#shHoursForm').hidden = true; $('#shHoursEditBtn').hidden = false; }
+  }
+  function saveHours(){
+    var p = S.sel != null ? BYID.get(S.sel) : null;
+    if (!p) return;
+    var v = String($('#shHoursInput').value || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    S.hoursEditing = false;
+    if (v === effectiveHours(p).text) { renderRealInfo(p); toast('바뀐 내용이 없어요'); return; }
+    var mid = p.id;
+    postJson('api/merchant/edit', {merchant_id: mid, nickname: guestNick(), hours: v}).then(function(j){
+      if (j.load) applyLoad(j.load);
+      var pp = BYID.get(mid);
+      if (pp && S.sel === mid) renderSheet(pp);
+      toast(v ? '영업시간을 저장했어요' : '영업시간을 기본 정보로 되돌렸어요');
+    }).catch(function(e){
+      var pp = BYID.get(mid);
+      if (pp && S.sel === mid) renderSheet(pp);
+      toast(e.message || '영업시간을 저장하지 못했어요');
+    });
+  }
+  $('#shHoursEditBtn').addEventListener('click', openHoursEdit);
+  $('#shHoursCancel').addEventListener('click', closeHoursEdit);
+  $('#shHoursForm').addEventListener('submit', function(e){ e.preventDefault(); saveHours(); });
   function renderSheet(p){
     var st = ST[p.status];
     var d = distOf(p), w = walkOf(p);
@@ -1005,6 +1056,7 @@
     renderRealInfo(p);
     renderRating(p);
     renderReviews(p);
+    $$('.vb').forEach(function(b){ b.classList.toggle('on', b.dataset.v === p.status); });
   }
 
   /* ---------- 내 별점 · 한 줄 후기 (v8) — 닉네임 입력 없이 바로 저장 ---------- */
@@ -1066,6 +1118,7 @@
   function resetCompose(){
     var ri = $('#shRevInput'); if (ri) ri.value = '';
     var btn = $('#shRevSubmit'); if (btn) btn.disabled = false;
+    S.hoursEditing = false;
   }
   function submitRating(mid, score){
     if (S.writingRating) return;
@@ -1294,12 +1347,7 @@
     btn.addEventListener('click', function(){
       var p = S.sel != null ? BYID.get(S.sel) : null;
       if (!p) return;
-      var v = btn.dataset.v;
-      if (v === 'closed') {
-        // 실서비스 API에 '문 닫음' 상태가 아직 없어서 저장하지 않고 그대로 알려 준다
-        toast('문 닫음 제보는 아직 저장되지 않아요 · 영업시간과 함께 준비 중이에요');
-        return;
-      }
+      var v = btn.dataset.v;                     /* g · r · c(문 닫음) */
       if (S.writing) return;
       S.writing = true;
       var mid = p.id;
@@ -1308,8 +1356,9 @@
         if (j.load) applyLoad(j.load);
         var pp = BYID.get(mid);
         if (pp) renderSheet(pp);
-        var msg = (v === 'g' ? '비플식권 성공으로 기록했어요' : '결제 거절로 기록했어요');
-        if (!S.show[v]) msg = (v === 'g' ? '비플식권 성공으로 기록' : '결제 거절로 기록') + ' · 칩을 켜야 보여요';
+        var base = v === 'g' ? '비플식권 성공으로' : v === 'r' ? '결제 거절로' : '문 닫음으로';
+        var msg = base + ' 기록했어요';
+        if (!S.show[v]) msg = base + ' 기록 · 칩을 켜야 보여요';
         toast(msg + ' · 되돌리기', function(){
           postJson('api/verify/undo', {merchant_id: mid, nickname: guestNick(), log_id: j.log_id}).then(function(u){
             if (u.load) applyLoad(u.load);
@@ -1408,7 +1457,7 @@
   /* ---------- in-map random (탭 없이 지도 위에서 바로) ---------- */
   function basePool(){
     return PLACES.filter(function(p){
-      return p.cat !== '카페·제과' && p.cat !== '주점' && p.status !== 'r';
+      return p.cat !== '카페·제과' && p.cat !== '주점' && p.status !== 'r' && p.status !== 'c';
     });
   }
   function randomCandidates(excludeId){
@@ -1425,8 +1474,13 @@
     if (!cand.length) return null;
     return cand[Math.floor(Math.random() * cand.length)];
   }
-  /* 🎲 당첨 매장을 헤더·목록 사이 보이는 지도 정중앙으로 (점선 경로 없음) */
-  function centerOnRandom(p){
+  function peekNowH(){
+    var h = peekEl ? peekEl.getBoundingClientRect().height : 0;
+    return Math.round(h) || collapsedPeekH();
+  }
+  /* 매장 1곳을 지금 보이는 지도 영역(헤더·목록 위) 정중앙으로 — 랜덤 뽑기·목록 클릭 공용.
+     모바일은 목록이 현재 접힘/40vh 펼침 상태 그대로라는 전제로 그 위 높이만큼 패딩을 뺀다 */
+  function centerOnStore(p){
     if (isDesktop()) {
       /* 데스크톱: 현재 지도 패딩(우측 패널 + 상단 헤더) 안의 정중앙으로 */
       map.flyTo({
@@ -1440,9 +1494,14 @@
     map.flyTo({
       center: [p.lon, p.lat],
       zoom: Math.max(map.getZoom(), 17),
-      padding: {top: hdrBottomPx(), bottom: collapsedPeekH() + 6, left: 0, right: 0},
-      duration: 650,
+      padding: {top: hdrBottomPx(), bottom: peekNowH() + 6, left: 0, right: 0},
+      duration: prefersReducedMotion() ? 0 : 650,
       essential: true
+    });
+  }
+  function markHotRow(){
+    $$('#peekList .row').forEach(function(el){
+      el.classList.toggle('hot', S.hot != null && Number(el.dataset.id) === S.hot);
     });
   }
   function clearHot(){
@@ -1451,6 +1510,7 @@
     hideHotRing();
     if (S.sel == null) clearRoute();
     refreshPins();
+    markHotRow();
   }
   function highlightRandom(p){
     S.sel = null;
@@ -1460,7 +1520,25 @@
     clearRoute();                     // 랜덤 뽑기는 점선 경로를 그리지 않는다
     showHotRing(p);                   // 강조매장 1곳만 가벼운 HTML 발광 링
     refreshPins();
-    centerOnRandom(p);
+    markHotRow();
+    centerOnStore(p);
+    toast(p.short + ' · 탭해서 상세 보기', function(){ if (S.hot === p.id) openSheet(p.id); });
+  }
+  /* 목록에서 매장 탭: 상세를 열지 않고 랜덤 뽑기처럼 지도만 그 위치로 이동한다.
+     · 목록(모바일 peek 드로어·노트북 우측 패널)은 접거나 닫지 않고 지금 상태 그대로 둔다
+     · 같은 항목을 한 번 더 탭하거나 토스트·지도 핀을 탭하면 상세가 열린다 */
+  function focusListed(id, force){
+    var p = BYID.get(id);
+    if (!p) return;
+    if (!force && S.hot === id && S.sel == null) { openSheet(id); return; }   /* 같은 매장 다시 탭 → 상세 */
+    S.sel = null;
+    if (isDesktop() && S.side === 'detail') setSideClasses('list');
+    S.hot = p.id;
+    clearRoute();                     // 랜덤 뽑기와 같이 점선 경로는 그리지 않는다
+    showHotRing(p);
+    refreshPins();
+    markHotRow();
+    centerOnStore(p);
     toast(p.short + ' · 탭해서 상세 보기', function(){ if (S.hot === p.id) openSheet(p.id); });
   }
   $('#fabRandom').addEventListener('click', function(e){
@@ -1531,10 +1609,10 @@
   function syncAfterLoad(){
     renderTabs();
     applyFilters();
-    if (S.hot != null) { var hp = BYID.get(S.hot); if (hp && pass(hp)) drawRoute(hp); }
+    if (S.hot != null && S.sel === S.hot) { var hp = BYID.get(S.hot); if (hp && pass(hp)) drawRoute(hp); }
     if (S.sel != null) {
       var sp = BYID.get(S.sel);
-      if (sp) renderSheet(sp); else closeSheet();
+      if (sp) { if (!S.hoursEditing) renderSheet(sp); } else closeSheet();
     }
   }
 

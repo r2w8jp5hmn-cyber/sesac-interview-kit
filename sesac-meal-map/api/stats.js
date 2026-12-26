@@ -90,6 +90,7 @@ const STATUS_LABELS = {
   b: '제로페이 결제',
   y: '가맹점 등록(미검증)',
   r: '결제 거절',
+  c: '문 닫음',
 };
 
 function renderHourly(hourly, lunch) {
@@ -190,8 +191,9 @@ function renderInsights(stats) {
     '<div class="stack" title="현재 상태 분포">' +
     stackSeg('g', m.green, m.total) + stackSeg('r', m.red, m.total) +
     stackSeg('b', m.blue, m.total) + stackSeg('y', m.yellow, m.total) +
+    stackSeg('c', m.closed || 0, m.total) +
     '</div>' +
-    '<p class="sublist"><span><i class="dot g"></i>🟢 성공 ' + num(m.green) + '</span><span><i class="dot r"></i>🔴 거절 ' + num(m.red) + '</span><span><i class="dot b"></i>🔵 제로페이 ' + num(m.blue) + '</span><span><i class="dot y"></i>🟡 가맹점 등록 ' + num(m.yellow) + '</span></p>' +
+    '<p class="sublist"><span><i class="dot g"></i>🟢 성공 ' + num(m.green) + '</span><span><i class="dot r"></i>🔴 거절 ' + num(m.red) + '</span><span><i class="dot b"></i>🔵 제로페이 ' + num(m.blue) + '</span><span><i class="dot y"></i>🟡 가맹점 등록 ' + num(m.yellow) + '</span><span><i class="dot c"></i>⚪ 문 닫음 ' + num(m.closed || 0) + '</span></p>' +
     '<p class="sub">확인 기록이 남은 매장 <b>' + num(m.logged_merchants) + '</b>곳 (최신 확인 결과 또는 기본 상태 기준)</p>' +
     '</div>';
 
@@ -317,8 +319,8 @@ function renderHtml(s) {
     '.igrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-top:14px}.igrid .card{margin-top:0;display:flex;flex-direction:column}\n' +
     '.insight .big{font-size:28px;font-weight:800;letter-spacing:-.02em;margin:2px 0 4px;font-variant-numeric:tabular-nums}.insight .big small{font-size:13px;font-weight:600;color:var(--ink2);margin-left:3px}\n' +
     '.insight .sub,.insight .sublist{font-size:12px;color:var(--ink2);margin:3px 0}.insight .sub b{color:var(--ink)}\n' +
-    '.sublist{display:flex;flex-wrap:wrap;gap:4px 10px}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:middle}.dot.g{background:#2f7355}.dot.r{background:#bf4038}.dot.b{background:#2563eb}.dot.y{background:#b3752c}\n' +
-    '.stack{display:flex;height:10px;border-radius:6px;overflow:hidden;background:var(--soft);margin:8px 0 6px}.stack .seg{display:block;height:100%}.stack .seg.g{background:#2f7355}.stack .seg.r{background:#bf4038}.stack .seg.b{background:#5f8ee8}.stack .seg.y{background:#d9a44f}\n' +
+    '.sublist{display:flex;flex-wrap:wrap;gap:4px 10px}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:middle}.dot.g{background:#2f7355}.dot.r{background:#bf4038}.dot.b{background:#2563eb}.dot.y{background:#b3752c}.dot.c{background:#6b7280}\n' +
+    '.stack{display:flex;height:10px;border-radius:6px;overflow:hidden;background:var(--soft);margin:8px 0 6px}.stack .seg{display:block;height:100%}.stack .seg.g{background:#2f7355}.stack .seg.r{background:#bf4038}.stack .seg.b{background:#5f8ee8}.stack .seg.y{background:#d9a44f}.stack .seg.c{background:#9aa1ab}\n' +
     '.hchartwrap{overflow-x:auto;-webkit-overflow-scrolling:touch}.hchart{display:flex;align-items:stretch;gap:3px;min-width:520px}\n' +
     '.hcol{flex:1;display:flex;flex-direction:column;align-items:center;min-width:0}.hcol .hval{font-size:9px;color:var(--ink2);line-height:1.2;margin-bottom:2px;font-variant-numeric:tabular-nums}\n' +
     '.hcol .htrack{height:130px;width:100%;display:flex;align-items:flex-end;justify-content:center}.hcol .hbar{width:72%;max-width:22px;min-height:0;border-radius:4px 4px 0 0;background:#64748b}.hcol.peak .hbar{background:var(--peak)}\n' +

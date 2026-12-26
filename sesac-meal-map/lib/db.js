@@ -19,7 +19,8 @@ const CAMPUS = {
   lon: 126.896108716743,
 };
 const CATS = ['한식', '중식', '일식', '양식', '분식·간편식', '치킨·피자', '주점', '카페·제과'];
-const STATUS_CHARS = ['g', 'b', 'y', 'r'];
+/* g 비플식권 성공 · b 제로페이 결제 · y 가맹점 등록 · r 결제 거절 · c 문 닫음(제보) */
+const STATUS_CHARS = ['g', 'b', 'y', 'r', 'c'];
 const MAX_LOGS_IN_LOAD = 20;
 const MAX_REVIEWS_IN_LOAD = 20;
 const MAX_NICK = 20;
@@ -28,6 +29,7 @@ const MAX_REVIEW = 120;
 const MAX_NAME = 40;
 const MAX_ADDR = 80;
 const MAX_MEMO = 80;
+const MAX_HOURS = 60;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -46,8 +48,15 @@ CREATE TABLE IF NOT EXISTS merchants(
   edited_by TEXT NOT NULL DEFAULT '',
   edited_at TEXT NOT NULL DEFAULT '',
   latitude DOUBLE PRECISION,
-  longitude DOUBLE PRECISION
+  longitude DOUBLE PRECISION,
+  hours TEXT NOT NULL DEFAULT '',
+  hours_by TEXT NOT NULL DEFAULT '',
+  hours_at TEXT NOT NULL DEFAULT ''
 );
+-- 기존 테이블(이미 만들어진 DB)에도 영업시간 컬럼을 가산한다(하위 호환 · 기본값 '')
+ALTER TABLE merchants ADD COLUMN IF NOT EXISTS hours TEXT NOT NULL DEFAULT '';
+ALTER TABLE merchants ADD COLUMN IF NOT EXISTS hours_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE merchants ADD COLUMN IF NOT EXISTS hours_at TEXT NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS logs(
   id BIGSERIAL PRIMARY KEY,
   merchant_id INTEGER NOT NULL,
@@ -210,7 +219,7 @@ async function currentVersion(client) {
 /** 전체 스냅샷. Flask build_load /api/load 와 같은 JSON + v(버전) */
 async function buildLoad(client) {
   const rows = (await client.query(
-    'SELECT id,name,address,cat,distance_m,base_status,phone,memo,custom_map_url,latitude,longitude FROM merchants' +
+    'SELECT id,name,address,cat,distance_m,base_status,phone,memo,custom_map_url,latitude,longitude,hours,hours_by,hours_at FROM merchants' +
     ' ORDER BY (distance_m IS NULL), distance_m, id'
   )).rows;
 
@@ -265,6 +274,8 @@ async function buildLoad(client) {
     if (logs[mid]) d.lg = logs[mid];
     if (r.memo) d.memo = r.memo;
     if (r.custom_map_url) d.mu = r.custom_map_url;
+    /* 영업시간(Dyn 가산 키) — hr=사용자가 수정한 영업시간, hb=수정한 사람, ha=수정 시각. 없으면 기존 정적 정보(real_info_25) 사용 */
+    if (r.hours) { d.hr = r.hours; if (r.hours_by) d.hb = r.hours_by; if (r.hours_at) d.ha = r.hours_at; }
     if (Object.keys(d).length) dyn[String(mid)] = d;
   }
   const v = await currentVersion(client);
@@ -333,7 +344,7 @@ async function readThumbs(uk) {
 /** 수정 화면용 현재 매장 행 */
 async function getMerchantForEdit(mid) {
   const r = await getPool().query(
-    'SELECT id,address,distance_m,custom_map_url,latitude,longitude FROM merchants WHERE id=$1',
+    'SELECT id,address,distance_m,custom_map_url,latitude,longitude,hours,hours_by,hours_at FROM merchants WHERE id=$1',
     [mid]
   );
   return r.rows[0] || null;
@@ -757,7 +768,7 @@ async function readStats() {
       avg_rerolls_per_session: rs > 0 ? random_rerolls / rs : 0,
     };
 
-    const st = { g: 0, b: 0, y: 0, r: 0 };
+    const st = { g: 0, b: 0, y: 0, r: 0, c: 0 };
     let totalMerchants = 0;
     for (const r of statusRows) {
       const c = r.count || 0;
@@ -771,6 +782,7 @@ async function readStats() {
       red: st.r,
       blue: st.b,
       yellow: st.y,
+      closed: st.c,
       verified: verified,
       verified_rate: totalMerchants > 0 ? verified / totalMerchants : 0,
       green_ratio_of_verified: verified > 0 ? st.g / verified : 0,
@@ -822,7 +834,7 @@ function kstNowString() {
 
 module.exports = {
   CAMPUS, CATS, STATUS_CHARS,
-  MAX_NICK, MAX_NOTE, MAX_REVIEW, MAX_NAME, MAX_ADDR, MAX_MEMO,
+  MAX_NICK, MAX_NOTE, MAX_REVIEW, MAX_NAME, MAX_ADDR, MAX_MEMO, MAX_HOURS,
   EVENT_NAMES, MAX_EVENTS_BATCH, EVENT_LABELS,
   ensureReady, readLoad, withWrite, attachLoad, buildLoad, bumpVersion, merchantExists, readThumbs, getMerchantForEdit,
   cleanText, userKey, clientKey, payload, parseMid, normalizeMapUrl, geocodeInfo, nowIso,

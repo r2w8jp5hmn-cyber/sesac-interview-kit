@@ -32,6 +32,8 @@
   --c-b-bg:235 241 251; --c-b-dot:37 99 235; --c-b-ink:27 76 145;
   --c-y-bg:250 242 223; --c-y-dot:179 117 44; --c-y-ink:110 74 0;
   --c-r-bg:250 235 234; --c-r-dot:191 64 56; --c-r-ink:143 38 41; --c-r-swipe:243 203 200;
+  /* 문 닫음(제보) — 중립 회색 */
+  --c-c-bg:238 239 242; --c-c-dot:107 114 128; --c-c-ink:75 85 99;
   /* 시안 상태 코드 u(제로페이 결제) = 실서비스 b */
   --c-u-bg:var(--c-b-bg); --c-u-dot:var(--c-b-dot); --c-u-ink:var(--c-b-ink);
   /* v3 소프트 핀 — 반투명 수채화 점·글자 + 랜덤 당첨 발광(glow) */
@@ -91,6 +93,8 @@ a{color:inherit;}
 .statusrow .chip[data-st="b"]{--st-bg:var(--c-b-bg);--st-ink:var(--c-b-ink);}
 .statusrow .chip[data-st="y"]{--st-bg:var(--c-y-bg);--st-ink:var(--c-y-ink);}
 .statusrow .chip[data-st="r"]{--st-bg:var(--c-r-bg);--st-ink:var(--c-r-ink);}
+.statusrow .chip[data-st="c"]{--st-bg:var(--c-c-bg);--st-ink:var(--c-c-ink);}
+.statusrow .chip[data-st="c"][aria-pressed="true"]{background:rgb(221 225 231);color:rgb(55 65 81);}
 .statusrow .chip[aria-pressed="false"]{background:var(--fill);color:var(--label-2);}
 .statusrow .chip[aria-pressed="true"]{background:rgb(var(--st-bg));color:rgb(var(--st-ink));font-weight:700;}
 .statusrow .chip[aria-pressed="true"] .cnt{opacity:.85;}
@@ -121,6 +125,7 @@ a{color:inherit;}
 .hotring.b{--hglow:rgba(37,99,235,.42);--hring:rgba(37,99,235,.42);}
 .hotring.y{--hglow:rgba(196,146,36,.40);--hring:rgba(196,146,36,.40);}
 .hotring.r{--hglow:rgba(191,64,56,.42);--hring:rgba(191,64,56,.42);}
+.hotring.c{--hglow:rgba(107,114,128,.40);--hring:rgba(107,114,128,.42);}
 .hotring .hg{position:absolute;left:-17px;top:-17px;width:34px;height:34px;border-radius:50%;background:radial-gradient(circle, var(--hglow) 0%, rgba(0,0,0,0) 68%);opacity:0;transform:scale(.55);animation:rareglow 2.6s cubic-bezier(.33,0,.2,1) infinite;pointer-events:none;}
 .hotring .hp{position:absolute;left:-4.5px;top:-4.5px;width:9px;height:9px;border-radius:50%;background:var(--hring);animation:dotpulse 2.4s ease-out infinite;pointer-events:none;}
 @keyframes rareglow{0%{transform:scale(.55);opacity:0}18%{opacity:.95}55%{transform:scale(1.12);opacity:.55}100%{transform:scale(1.65);opacity:0}}
@@ -160,6 +165,8 @@ a{color:inherit;}
 .row.b{background-color:rgb(var(--c-b-bg));}
 .row.y{background-color:rgb(var(--c-y-bg));}
 .row.r{background-color:rgb(var(--c-r-bg));}
+.row.c{background-color:rgb(var(--c-c-bg));}
+.row.hot::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--label);opacity:.82;}
 .row + .row{border-top:1px solid var(--row-line);}
 .row:active{filter:brightness(.985);}
 .mline1{display:flex;align-items:center;gap:8px;}
@@ -170,6 +177,7 @@ a{color:inherit;}
 .rstat.b{color:rgb(var(--c-b-ink));}
 .rstat.y{color:rgb(var(--c-y-ink));}
 .rstat.r{color:rgb(var(--c-r-ink));}
+.rstat.c{color:rgb(var(--c-c-ink));}
 .msub{margin-top:1px;font-size:13px;color:var(--label-2);display:flex;align-items:center;gap:6px;line-height:1.5;min-width:0;}
 .mmeta{display:flex;align-items:center;gap:6px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;font-weight:400;}
 .mmeta .sep{opacity:.6;}
@@ -210,6 +218,7 @@ a{color:inherit;}
 .sh-meta .mstat.b{color:rgb(var(--c-b-ink));}
 .sh-meta .mstat.y{color:rgb(var(--c-y-ink));}
 .sh-meta .mstat.r{color:rgb(var(--c-r-ink));}
+.sh-meta .mstat.c{color:rgb(var(--c-c-ink));}
 .sh-meta .mtxt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .sh-meta .mdot{flex:none;opacity:.55;}
 .sh-walk-link{flex:none;color:#111;font-size:12.5px;font-weight:700;line-height:1.5;letter-spacing:-0.02em;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px;white-space:nowrap;}
@@ -220,6 +229,16 @@ a{color:inherit;}
 .hpill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:var(--fill);color:var(--label-2);font-size:11px;font-weight:700;line-height:1.45;letter-spacing:-0.01em;white-space:nowrap;}
 .hpill.warn{background:rgb(var(--c-y-bg));color:rgb(var(--c-y-ink));}
 .sh-hrsdetail{margin-top:5px;font-size:11.5px;line-height:1.45;color:var(--label-3);letter-spacing:-0.01em;}
+/* 영업시간 줄 — 라벨 · 값(전체) · 수정됨 배지 · 수정 버튼 */
+.sh-hours{display:flex;align-items:center;flex-wrap:wrap;gap:2px 6px;margin-top:8px;font-size:12.5px;line-height:1.5;letter-spacing:-0.01em;min-width:0;}
+.sh-hours-k{flex:none;font-weight:700;color:var(--label);}
+.sh-hours-v{flex:0 1 auto;min-width:0;color:var(--label);font-weight:500;overflow-wrap:anywhere;}
+.sh-hours-v.none{color:var(--label-3);}
+.sh-hours-tag{flex:none;font-size:10.5px;font-weight:700;line-height:1.45;letter-spacing:-0.01em;color:rgb(var(--c-g-ink));background:rgb(var(--c-g-bg));padding:1px 6px;border-radius:999px;}
+.sh-hours-b{flex:none;appearance:none;-webkit-appearance:none;border:none;background:transparent;padding:4px 4px;margin:-4px -4px -4px -2px;font-size:12px;font-weight:600;line-height:1.5;color:var(--label-2);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px;}
+.sh-hours-b:active{opacity:.5;}
+.sh-hours-form{display:flex;align-items:center;gap:6px;margin-top:8px;}
+.sh-minibtn.ghost{background:var(--fill);color:var(--label-2);}
 .sh-note{margin-top:6px;padding:4px 8px;border-radius:7px;background:rgb(var(--c-y-bg));color:rgb(var(--c-y-ink));font-size:11.5px;font-weight:600;line-height:1.45;letter-spacing:-0.01em;text-align:left;}
 .sh-subnote{margin:4px 0 0;font-size:11.5px;line-height:1.45;color:var(--label-3);letter-spacing:-0.01em;}
 .sh-subnote.stale{color:rgb(var(--c-y-ink));}
@@ -273,6 +292,8 @@ a{color:inherit;}
 .vb.g{background:rgb(var(--c-g-bg));color:rgb(var(--c-g-ink));}
 .vb.r{background:rgb(var(--c-r-bg));color:rgb(var(--c-r-ink));}
 .vb.c{background:var(--cta-soft);color:var(--cta-soft-fg);}
+.vb.on{box-shadow:inset 0 0 0 1.5px currentColor;}
+.vb:disabled{opacity:.5;}
 .sh-micro{margin:6px 2px 0;font-size:11.5px;color:var(--label-3);line-height:1.5;text-align:center;word-break:keep-all;}
 
 /* ===== boot overlay (실데이터 /api/load 로딩·실패) ===== */
@@ -397,6 +418,7 @@ a{color:inherit;}
         <button class="chip stat" data-st="b" type="button" aria-pressed="true" title="제로페이 최근 결제 이력 확인"><span>제로페이</span> <span class="cnt" id="cntB">0</span></button>
         <button class="chip stat" data-st="y" type="button" aria-pressed="false" title="제로페이 가맹점 등록만 확인"><span>가맹점</span> <span class="cnt" id="cntY">0</span></button>
         <button class="chip stat" data-st="r" type="button" aria-pressed="false" title="실제 결제 거절"><span>결제거절</span> <span class="cnt" id="cntR">0</span></button>
+        <button class="chip stat" data-st="c" type="button" aria-pressed="true" title="문 닫음 제보"><span>문 닫음</span> <span class="cnt" id="cntC">0</span></button>
       </div>
       <span class="vdiv" aria-hidden="true"></span>
       <div class="catrow" id="catRow" role="group" aria-label="카테고리">
@@ -478,7 +500,17 @@ a{color:inherit;}
         <span class="mstat b" id="shStTxt">제로페이</span><span class="mdot" aria-hidden="true">·</span><span class="mtxt" id="shMetaTxt">약 57m(1분)</span><span class="mdot" id="shDotHrs" aria-hidden="true">·</span><span class="mtxt" id="shMetaHours">10:00~24:00</span><span class="mdot" aria-hidden="true">·</span><a class="sh-walk-link" id="shNaver" href="#" target="_blank" rel="noopener" aria-label="네이버 지도로 도보 길찾기">길찾기 ↗</a>
       </div>
       <div class="hpills" id="shHoursPills" hidden></div>
-      <div class="sh-hrsdetail" id="shHoursDetail" hidden></div>
+      <div class="sh-hours" id="shHoursRow">
+        <span class="sh-hours-k">영업시간</span>
+        <span class="sh-hours-v" id="shHoursVal">미등록</span>
+        <span class="sh-hours-tag" id="shHoursTag" hidden>수정됨</span>
+        <button class="sh-hours-b" id="shHoursEditBtn" type="button" aria-label="영업시간 수정">수정</button>
+      </div>
+      <form class="sh-hours-form" id="shHoursForm" hidden>
+        <input class="sh-field" id="shHoursInput" type="text" maxlength="60" placeholder="예: 매일 10:00~22:00 · 일 휴무" autocomplete="off" enterkeyhint="done" aria-label="영업시간 입력">
+        <button class="sh-minibtn" id="shHoursSave" type="submit">저장</button>
+        <button class="sh-minibtn ghost" id="shHoursCancel" type="button">취소</button>
+      </form>
       <div class="sh-note" id="shHoursNote" hidden></div>
     </div>
     <div class="sh-facts">
@@ -507,9 +539,9 @@ a{color:inherit;}
     <div class="sh-verdict">
       <button class="vb g" data-v="g" type="button">됨</button>
       <button class="vb r" data-v="r" type="button">안 됨</button>
-      <button class="vb c" data-v="closed" type="button">문 닫음</button>
+      <button class="vb c" data-v="c" type="button">문 닫음</button>
     </div>
-    <div class="sh-micro" id="shMicro">가까운 25곳 실제 정보(2026.12 확인) · 변동될 수 있어요</div>
+    <div class="sh-micro" id="shMicro">가까운 25곳 실제 정보(2026.12 확인) · 영업시간·문 닫음은 사용자 제보로 바뀔 수 있어요</div>
    </div>
   </section>
 

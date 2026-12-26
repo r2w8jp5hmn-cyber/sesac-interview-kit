@@ -15,13 +15,13 @@ Neon Postgres에 쌓이고, 모두의 화면에 15초 이내(또는 화면을 �
 - `public/index.html` — 프론트엔드 한 파일 (HTML/CSS/JS). `localStorage`에 닉네임(`sesac_meal_nick`)·기기 고유키(`sesac_meal_uid`)·찜(`sesac_meal_favs`)·가봤어요(`sesac_meal_visited`) 보관. (v2 프리뷰 브랜치에서는 `public/assets/app.js`로 분리 — v2는 `smm_anon_id`·`smm_my_ratings`·`smm_my_review_ids` 추가 사용)
 - `public/images/categories/*.jpg` — 랜덤 뽑기 결과 카드용 카테고리 대표 음식 이미지 7장(720×405, 한식/중식/일식/양식/분식·간편식/치킨·피자 + 기본 fallback). 실제 매장 음식 사진이 아니며 화면에 `대표 이미지` 배지와 안내 문구를 함께 표시한다.
 - `api/*.js` — Vercel Node 서버리스 함수 (총 12개, Hobby 플랜 한도 12개 꽉 참 — 새 함수를 늘리지 않는다)
-  - `GET  /api/load[?v=<버전>]` — 전체 스냅샷. 버전이 그대로면 `{v, same:true}`만 (폴링 트래픽 절약). `dyn`에 가산 키 `rt`=`[평균, 인원]`·`rc`=후기 수, `rv` 4번째 값으로 리뷰 id 포함(기존 앱은 무시)
+  - `GET  /api/load[?v=<버전>]` — 전체 스냅샷. 버전이 그대로면 `{v, same:true}`만 (폴링 트래픽 절약). `dyn`에 가산 키 `rt`=`[평균, 인원]`·`rc`=후기 수, `rv` 4번째 값으로 리뷰 id 포함(기존 앱은 무시). **v13**: `hr`=사용자가 수정한 영업시간(`merchants.hours`), `hb`=수정한 사람, `ha`=수정 시각(ISO) — 없으면 앱은 기존 정적 `real_info_25.json` 영업시간을 쓴다. 상태는 `g/b/y/r`에 `c`(문 닫음 제보·최신 기록 우선)가 더해졌다
   - `GET  /api/me` — 내가 👍 누른 매장 (`X-User` 헤더)
-  - `POST /api/verify` · `POST /api/verify/undo` · `POST /api/verify/delete`
+  - `POST /api/verify` · `POST /api/verify/undo` · `POST /api/verify/delete` — `status`는 `g`(비플식권 성공)·`r`(결제 거절)·`c`(문 닫음). `c`도 `logs`에 기록되고 최신 기록이 현재 상태가 된다(되돌리기·삭제 동일)
   - `POST /api/rating` — 1~5 별점 upsert (`merchant_id, score, nickname?` → `{ok, score, avg, count, load}`). 기기 키는 `X-User`(v2의 `smm_anon_id`) 또는 본문 `client_id`, 없으면 `n:익명`
   - `POST /api/review` · `DELETE /api/review` — 후기 추가(닉네임 없으면 `'익명'`, `{ok, review_id, load}`) / 본인 후기 삭제(`{review_id}` → `user_key` 일치할 때만, 아니면 403·없으면 404). 같은 파일에서 처리해 함수 수 유지
   - `POST /api/thumb` (v2 UI에서는 안 씀)
-  - `POST /api/merchants` · `POST /api/merchant/edit`
+  - `POST /api/merchants` · `POST /api/merchant/edit` — `edit`는 `address`·`custom_map_url`에 더해 `hours`(영업시간, 최대 60자)를 받는다. 빈 문자열이면 사용자 수정값(`hours`/`hours_by`/`hours_at`)을 비워 기본 정보로 되돌린다. v13에서 `merchants`에 `hours`·`hours_by`·`hours_at` 컬럼을 `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`로 가산(기존 데이터 무변경)
   - `POST /api/event` — 행동 로그 1건(또는 최대 20건 배열)을 `events` 테이블에 저장. `event_name` 화이트리스트 + 길이 제한
   - `GET  /api/stats?key=<STATS_KEY>` — 관리자 전용 통계 리포트 (기본 HTML, `?format=json` 이면 JSON). 키는 `STATS_KEY` 환경변수(미설정 시 기본값)로만 확인하고 프론트엔드에는 넣지 않는다
 - `lib/db.js` — Neon Postgres 스키마·시드·스냅샷 빌드. 쓰기는 트랜잭션 + `meta.version` 증가.
