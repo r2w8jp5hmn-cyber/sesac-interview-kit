@@ -46,8 +46,9 @@
   var map = null, booted = false, lastZoomBucket = null, dataSeq = 0;
 
   var S = {
-    /* v16.1: excluded = 제외 카테고리(기본 카페·주점) — 지도·목록·랜덤·카운트 모두에서 제외, exclMode = '− 제외' 토글 */
-    f: {dist:500, cat:null, excluded:new Set(['카페·제과', '주점']), exclMode:false, q:'', qRaw:''},     /* 기본 반경 500m (점심 1시간 기준) */
+    /* v16.2: excluded = 제외 카테고리(기본 카페·주점) — 지도·목록·랜덤·카운트 모두에서 제외.
+       카테고리 칩 3단계 순환: neutral → selected(S.f.cat) → excluded(S.f.excluded) → neutral ('− 제외' 토글 없음) */
+    f: {dist:500, cat:null, excluded:new Set(['카페·제과', '주점']), q:'', qRaw:''},     /* 기본 반경 500m (점심 1시간 기준) */
     show: {g:true, b:true, y:false, r:false, c:true},   /* 기본 노출: 🟢·🔵·⚪(문 닫음) */
     sort: 'dist',
     sel: null, hot: null, peek: false, side: 'list',
@@ -407,15 +408,15 @@
   /* =====================================================================
      v16 ① 실제 반경 300m / 500m 원 (MapLibre GeoJSON 레이어 — 실제 미터 축척)
      · 새싹 금천 중심 128각형 Polygon: 300m 원 + 500m 원(300~500m 도넛 채우기 — 겹침 없음)
-     · v16.1: 초록(비플식권)·파랑(제로페이)·빨강 핀색과 겹치지 않게 색 교체 …
-       300m = 은은한 앰버/골드 #a16207, 500m = 뮤트 라벤더 #7c6b98
-       점선은 더 연하고 자잘하게 (dash [1.5,2.2] / [1.5,2.4], 1.1~1.3px / 1.05~1.25px)
+     · v16.1: 초록(비플식권)·파랑(제로페이)·빨강 핀색과 겹치지 않게 색 교체
+     · v16.2: 더 밝고 산뜻하게 — 300m = 밝은 앰버/골드 #d97706, 500m = 소프트 라벤더 #a78bfa,
+       선은 살짝 더 진하게(점선 dash [1.5,2.2] / [1.5,2.4], 1.1~1.3px / 1.05~1.25px 유지)
      · 도로·건물 위, HTML 핀 오버레이 아래. 선택된 반경 쪽 선을 더 선명하게 강조.
      ===================================================================== */
   var RADIUS_GEO_N = 128;
   var RADIUS_PAINT = {
-    300: {line:'#a16207', offOp:0.36, onOp:0.55, offW:1.1, onW:1.3, offFill:0.04, onFill:0.055},
-    500: {line:'#7c6b98', offOp:0.28, onOp:0.48, offW:1.05, onW:1.25, offFill:0.03, onFill:0.042}
+    300: {line:'#d97706', offOp:0.52, onOp:0.72, offW:1.1, onW:1.3, offFill:0.065, onFill:0.09},
+    500: {line:'#a78bfa', offOp:0.45, onOp:0.65, offW:1.05, onW:1.25, offFill:0.05, onFill:0.075}
   };
   var radiusBBox = {};
   function destPoint(lat, lon, bearingDeg, distM){
@@ -458,10 +459,10 @@
   function addRadiusLayers(){
     if (!map || !CAMPUS || map.getSource('radius-geo')) return;
     map.addSource('radius-geo', {type:'geojson', data: buildRadiusGeoJson()});
-    map.addLayer({id:'radius-500-fill', type:'fill', source:'radius-geo', filter:['==', ['get', 'k'], '500ring'], paint:{'fill-color':'#7c6b98', 'fill-opacity':0.042}});
-    map.addLayer({id:'radius-300-fill', type:'fill', source:'radius-geo', filter:['==', ['get', 'k'], '300'], paint:{'fill-color':'#a16207', 'fill-opacity':0.055}});
-    map.addLayer({id:'radius-500-line', type:'line', source:'radius-geo', filter:['==', ['get', 'k'], '500'], layout:{'line-cap':'butt', 'line-join':'round'}, paint:{'line-color':'#7c6b98', 'line-opacity':0.48, 'line-width':1.25, 'line-dasharray':[1.5, 2.4]}});
-    map.addLayer({id:'radius-300-line', type:'line', source:'radius-geo', filter:['==', ['get', 'k'], '300'], layout:{'line-cap':'butt', 'line-join':'round'}, paint:{'line-color':'#a16207', 'line-opacity':0.55, 'line-width':1.3, 'line-dasharray':[1.5, 2.2]}});
+    map.addLayer({id:'radius-500-fill', type:'fill', source:'radius-geo', filter:['==', ['get', 'k'], '500ring'], paint:{'fill-color':RADIUS_PAINT[500].line, 'fill-opacity':RADIUS_PAINT[500].onFill}});
+    map.addLayer({id:'radius-300-fill', type:'fill', source:'radius-geo', filter:['==', ['get', 'k'], '300'], paint:{'fill-color':RADIUS_PAINT[300].line, 'fill-opacity':RADIUS_PAINT[300].onFill}});
+    map.addLayer({id:'radius-500-line', type:'line', source:'radius-geo', filter:['==', ['get', 'k'], '500'], layout:{'line-cap':'butt', 'line-join':'round'}, paint:{'line-color':RADIUS_PAINT[500].line, 'line-opacity':RADIUS_PAINT[500].onOp, 'line-width':RADIUS_PAINT[500].onW, 'line-dasharray':[1.5, 2.4]}});
+    map.addLayer({id:'radius-300-line', type:'line', source:'radius-geo', filter:['==', ['get', 'k'], '300'], layout:{'line-cap':'butt', 'line-join':'round'}, paint:{'line-color':RADIUS_PAINT[300].line, 'line-opacity':RADIUS_PAINT[300].onOp, 'line-width':RADIUS_PAINT[300].onW, 'line-dasharray':[1.5, 2.2]}});
     syncRadiusStyle();
   }
   /* 선택된 반경(300m/500m) 쪽 선·채우기를 살짝 더 선명하게, 반대쪽은 은은하게
@@ -1162,15 +1163,7 @@
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
-    var exclMode = !!S.f.exclMode;
-    var catRowEl = $('#catRow');
-    if (catRowEl) catRowEl.classList.toggle('excl-mode', exclMode);
     $$('#catRow .tbtn').forEach(function(b){
-      if (b.id === 'btnExclMode') {
-        b.classList.toggle('on', exclMode);
-        b.setAttribute('aria-pressed', exclMode ? 'true' : 'false');
-        return;
-      }
       var cat = b.dataset.cat || null;
       var isEx = !!cat && S.f.excluded.has(cat);
       var on = cat ? (!isEx && S.f.cat === cat) : !S.f.cat;
@@ -1178,7 +1171,13 @@
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
       var lb = b.dataset.label || cat || '전체';
-      b.setAttribute('aria-label', isEx ? (lb + ' 제외됨 — 탭하면 다시 포함') : lb);
+      var hint;
+      if (!cat) hint = (S.f.cat || S.f.excluded.size) ? (lb + ' — 누르면 선택·제외 모두 해제') : (lb + ' — 선택·제외 없음');
+      else if (isEx) hint = lb + ' 제외됨 — 누르면 해제';
+      else if (S.f.cat === cat) hint = lb + ' 선택됨 — 누르면 제외';
+      else hint = lb + ' — 누르면 선택';
+      b.setAttribute('aria-label', hint);
+      b.setAttribute('title', hint);
     });
     $$('#statRow .chip').forEach(function(b){
       var on = !!S.show[b.dataset.st];
@@ -1220,33 +1219,28 @@
     var b = e.target.closest('.tbtn');
     if (!b) return;
     cancelRoulette();
-    if (b.id === 'btnExclMode') {
-      /* v16.1: 제외 모드 — 켜면 어떤 카테고리든 1탭으로 제외↔포함 */
-      S.f.exclMode = !S.f.exclMode;
-      renderTabs();
-      toast(S.f.exclMode ? '제외 모드 · 카테고리를 눌러 제외/해제' : '제외 모드 꺼짐 · 카테고리를 누르면 그 카테고리만');
-      return;
-    }
     var cat = b.dataset.cat || null;
-    if (S.f.exclMode) {
-      /* 제외 모드: 전체 = 제외 없음(모두 포함), 카테고리 칩 = 제외 ↔ 포함 토글 */
-      if (!cat) { S.f.excluded.clear(); }
-      else if (S.f.excluded.has(cat)) { S.f.excluded.delete(cat); }
-      else { S.f.excluded.add(cat); if (S.f.cat === cat) S.f.cat = null; }
+    if (!cat) {
+      /* v16.2: 전체 — 선택(S.f.cat)·제외(S.f.excluded) 모두 비워 모든 칩을 neutral 로 */
+      S.f.cat = null;
+      S.f.excluded.clear();
       renderTabs();
       applyFilters();
       return;
     }
-    if (!cat) { S.f.cat = null; renderTabs(); applyFilters(); return; }
+    /* v16.2: 카테고리 칩 3단계 순환 — neutral → selected → excluded → neutral */
     if (S.f.excluded.has(cat)) {
-      /* 제외된 칩을 한 번 탭 → 제외 해제(다시 포함)하고 전체 목록으로 */
+      /* 3번째 클릭: excluded → neutral (제외 해제). 선택 중이던 다른 카테고리가 있으면 전체 보기로 돌아가 해제가 바로 보이게 */
       S.f.excluded.delete(cat);
       S.f.cat = null;
-      renderTabs();
-      applyFilters();
-      return;
+    } else if (S.f.cat === cat) {
+      /* 2번째 클릭: selected → excluded (그 카테고리만 보기 → 제외) */
+      S.f.cat = null;
+      S.f.excluded.add(cat);
+    } else {
+      /* 1번째 클릭: neutral → selected (단일 선택, 제외 집합은 그대로) */
+      S.f.cat = cat;
     }
-    S.f.cat = (S.f.cat === cat) ? null : cat;
     renderTabs();
     applyFilters();
   });
@@ -2669,7 +2663,7 @@
   }
 
   window.__meal = {
-    version: 'v16.1',
+    version: 'v16.2',
     state: S,
     places: function(){ return PLACES; },
     map: function(){ return map; },
