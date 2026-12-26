@@ -419,7 +419,12 @@
       '<div class="c-badge" aria-hidden="true"><span class="e">🏫</span><span class="t"></span><span class="sub">출발</span></div>' +
       '<div class="c-badge-tail" aria-hidden="true"></div>' +
       '<div class="pin-items"></div>';
-    mapEl.appendChild(pinLayer);
+    /* v14.1: 핀 오버레이는 MapLibre 캔버스 컨테이너 안에 붙인다.
+       MapLibre 핸들러 매니저는 '캔버스 컨테이너에 포함된 터치'만 지도 제스처로 세므로(_getMapTouches),
+       핀·라벨·말풍선 위에서 시작한 두 손가락 핀치·한 손가락 드래그도 지도가 그대로 처리한다.
+       (#map 바로 밑에 두면 핀 위 터치가 지도에서 빠져 핀치가 죽고, iOS에선 페이지 확대로 샌다.) */
+    var pinHost = (map && map.getCanvasContainer) ? map.getCanvasContainer() : mapEl;
+    pinHost.appendChild(pinLayer);
     pinItemsBox = pinLayer.querySelector('.pin-items');
     pinRingEl = pinLayer.querySelector('.c-ring');
     pinDotEl = pinLayer.querySelector('.c-dot');
@@ -441,6 +446,7 @@
   function onPinLayerClick(e){
     var t = e.target && e.target.closest ? e.target.closest('[data-pin-id]') : null;
     if (!t) return;
+    if (Date.now() - pinMultiTouchEndAt < 400) return;      /* 핀치(두 손가락) 직후 올라오는 합성 클릭은 무시 */
     e.stopPropagation();
     var id = Number(t.getAttribute('data-pin-id'));
     if (!id) return;
@@ -1897,6 +1903,26 @@
   }, {passive: true});
   window.addEventListener('touchend', stripLockOff, {passive: true});
   window.addEventListener('touchcancel', stripLockOff, {passive: true});
+
+  /* ---------- iOS 페이지 확대(화면 자체 핀치줌) 차단 가드 (v14.1) ----------
+     · iOS Safari는 viewport 의 user-scalable=no 를 무시하므로, 두 손가락 핀치가 시작될 때 iOS가 보내는
+       비표준 gesturestart/gesturechange 만 preventDefault 해서 페이지 줌을 막는다.
+     · MapLibre 지도 핀치줌은 touchstart/touchmove(캔버스 컨테이너)로 동작하므로 gesture* 차단과 무관하다.
+       → touchmove 를 document 에서 막지 않는다(맵 핀치·드래그가 죽는다).
+     · 멀티터치(핀치)가 끝난 직후 핀에서 올라오는 합성 click 으로 상세가 열리지 않게 시각을 기록한다. */
+  var pinMultiTouch = false, pinMultiTouchEndAt = 0;
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function(t){
+    document.addEventListener(t, function(e){ if (e.cancelable) e.preventDefault(); }, {passive: false});
+  });
+  document.addEventListener('touchstart', function(e){
+    if (e.touches && e.touches.length >= 2) pinMultiTouch = true;
+  }, {passive: true});
+  window.addEventListener('touchend', function(e){
+    if (pinMultiTouch && (!e.touches || e.touches.length === 0)) { pinMultiTouch = false; pinMultiTouchEndAt = Date.now(); }
+  }, {passive: true});
+  window.addEventListener('touchcancel', function(){
+    if (pinMultiTouch) { pinMultiTouch = false; pinMultiTouchEndAt = Date.now(); }
+  }, {passive: true});
 
   start();
 })();

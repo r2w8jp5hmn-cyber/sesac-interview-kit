@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="robots" content="noindex, nofollow">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#F2F3F5">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -45,9 +45,10 @@
   --hdr-b:106px; --peek-h:102px; --row-h:66px;
 }
 *{box-sizing:border-box;}
-html,body{margin:0;padding:0;background:var(--bg);}
+/* v14.1 iOS 화면 확대(페이지 핀치줌·더블탭줌) 방지 — 팬·스크롤만 허용. 지도 핀치줌은 MapLibre가 JS로 처리하므로 영향 없음 */
+html,body{margin:0;padding:0;background:var(--bg);touch-action:pan-x pan-y;overscroll-behavior:none;}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
-html,body{height:100%;}
+html,body{height:100%;overflow:hidden;}
 body{
   background:var(--bg);
   color:var(--label);
@@ -68,8 +69,10 @@ a{color:inherit;}
 .app{position:relative;width:100%;max-width:none;height:100dvh;margin:0;background:var(--bg);overflow:hidden;font-family:var(--sans);}
 
 /* ===== map (roads-only minimal, full-bleed behind the opaque chrome) ===== */
-#map{position:absolute;inset:0;z-index:0;background:var(--bg);font-family:var(--sans);}
+#map{position:absolute;inset:0;z-index:0;background:var(--bg);font-family:var(--sans);touch-action:none;-webkit-user-select:none;user-select:none;}
 .maplibregl-map{font-family:var(--sans);}
+/* 지도 캔버스·컨테이너는 브라우저 제스처를 전혀 허용하지 않는다(MapLibre 클래스 상태와 무관하게 고정) */
+#map .maplibregl-canvas-container,#map .maplibregl-canvas,#map .maplibregl-canvas-container canvas{touch-action:none;}
 .maplibregl-canvas{outline:none;}
 .maplibregl-marker{will-change:transform;}
 
@@ -78,7 +81,7 @@ a{color:inherit;}
 .searchrow{display:flex;align-items:center;gap:8px;}
 .searchwrap{position:relative;flex:1;min-width:0;}
 .searchwrap .glyph{position:absolute;left:10px;top:10px;color:var(--label-2);pointer-events:none;}
-.searchwrap input{width:100%;height:40px;padding:0 12px 0 36px;border:none;border-radius:10px;background:var(--card);font-size:15px;outline:none;appearance:none;-webkit-appearance:none;}
+.searchwrap input{width:100%;height:40px;padding:0 12px 0 36px;border:none;border-radius:10px;background:var(--card);font-size:16px;outline:none;appearance:none;-webkit-appearance:none;}  /* 16px 미만이면 iOS Safari가 포커스 시 페이지를 자동 확대한다 */
 .searchwrap input::placeholder{color:var(--label-3);}
 .searchwrap input::-webkit-search-cancel-button{display:none;}
 .searchwrap:focus-within{box-shadow:0 0 0 2px var(--focus-ring);border-radius:10px;}
@@ -136,50 +139,52 @@ a{color:inherit;}
    · 레이어: #map 안 z-index 5 (헤더 z440·목록 z600·시트 z800 아래, 지도 캔버스·발광 링 위)
    · 핀 32px(테두리 2.5px=식권 상태색) + 아래 꼬리 / 라벨은 핀 바로 아래 중앙(박스·테두리 없음)
    ===================================================================== */
-.pin-layer{position:absolute;left:0;top:0;right:0;bottom:0;z-index:5;overflow:hidden;pointer-events:none;font-family:var(--sans);}
-.pin-items{position:absolute;left:0;top:0;width:0;height:0;}
-.pin-item{position:absolute;left:0;top:0;width:0;height:0;overflow:visible;will-change:transform;z-index:2;}
+/* v14.1: 오버레이의 모든 요소는 touch-action:none — 핀·라벨·말풍선 위에서 시작한 터치도 iOS 브라우저 페이지 확대가 아니라
+   MapLibre 지도 핀치줌·드래그로 흐르게 한다(오버레이는 캔버스 컨테이너 안에 붙는다) */
+.pin-layer{position:absolute;left:0;top:0;right:0;bottom:0;z-index:5;overflow:hidden;pointer-events:none;touch-action:none;font-family:var(--sans);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
+.pin-items{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;touch-action:none;}
+.pin-item{position:absolute;left:0;top:0;width:0;height:0;overflow:visible;will-change:transform;z-index:2;pointer-events:none;touch-action:none;}
 .pin-item.sel{z-index:60;}
-.pin-btn{position:absolute;left:-18px;top:-40px;width:36px;height:42px;padding:0;margin:0;border:0;background:transparent;cursor:pointer;pointer-events:auto;-webkit-tap-highlight-color:transparent;}
+.pin-btn{position:absolute;left:-18px;top:-40px;width:36px;height:42px;padding:0;margin:0;border:0;background:transparent;cursor:pointer;pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}
 .pin-body{position:absolute;left:2px;top:2px;width:32px;height:32px;border-radius:50%;background:#fff;border:2.5px solid var(--pc,#2563eb);box-sizing:border-box;
   box-shadow:0 3px 8px rgba(15,23,42,.30),0 1px 2px rgba(15,23,42,.22),0 0 0 1.5px rgba(255,255,255,.95);
-  display:flex;align-items:center;justify-content:center;pointer-events:none;}
+  display:flex;align-items:center;justify-content:center;pointer-events:none;touch-action:none;}
 .pin-body .pe{font-size:16px;line-height:1;display:block;transform:translateY(-0.5px);}
 .pin-tail{position:absolute;left:13px;top:32px;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:8px solid var(--pc,#2563eb);
-  filter:drop-shadow(0 1px 1px rgba(15,23,42,.22));pointer-events:none;}
+  filter:drop-shadow(0 1px 1px rgba(15,23,42,.22));pointer-events:none;touch-action:none;}
 
 /* A안: 박스/테두리 없는 진한 맨글씨(12px Bold) + 흰색 외곽 헤일로, 핀 바로 아래 중앙 */
 .pin-lb{position:absolute;left:0;top:4px;transform:translateX(-50%);white-space:nowrap;text-align:center;font-weight:700;font-size:12px;line-height:1.22;letter-spacing:-0.025em;
-  padding:2px 3px;box-sizing:border-box;pointer-events:auto;cursor:pointer;}
+  padding:2px 3px;box-sizing:border-box;pointer-events:auto;cursor:pointer;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}
 .pin-lb .rt{font-size:10.5px;font-weight:800;color:#B45309;letter-spacing:0;margin-left:3px;vertical-align:0.5px;}
 .hl-back{position:absolute;left:3px;top:2px;right:3px;bottom:2px;color:#fff;-webkit-text-stroke:3.4px #fff;z-index:0;text-align:center;
   filter:drop-shadow(0 1px 1px rgba(15,23,42,.16));}
 .hl-front{position:relative;z-index:1;text-align:center;color:#111827;}
 
 /* 선택된 가게: 고대비 검정 알약 말풍선 [이모지 짧은가게명 · ★5.0] + 아래 꼬리 + 앵커 점 */
-.pin-anchor{position:absolute;left:-15px;top:-15px;width:30px;height:30px;padding:0;margin:0;border:0;background:transparent;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.pin-anchor{position:absolute;left:-15px;top:-15px;width:30px;height:30px;padding:0;margin:0;border:0;background:transparent;pointer-events:auto;cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;}
 .pin-anchor i{position:absolute;left:50%;top:50%;width:11px;height:11px;transform:translate(-50%,-50%);border-radius:50%;background:#111827;border:2.5px solid #fff;box-sizing:border-box;
   box-shadow:0 0 0 1px rgba(17,24,39,.16),0 2px 6px rgba(15,23,42,.35);}
 .pin-bub{position:absolute;left:0;top:0;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 13px 0 10px;border-radius:999px;background:#111827;color:#fff;box-sizing:border-box;
-  box-shadow:0 8px 20px rgba(15,23,42,.34),0 2px 4px rgba(15,23,42,.22);pointer-events:auto;cursor:pointer;}
+  box-shadow:0 8px 20px rgba(15,23,42,.34),0 2px 4px rgba(15,23,42,.22);pointer-events:auto;cursor:pointer;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}
 .pin-bub .be{font-size:16px;line-height:1;display:block;transform:translateY(-0.5px);}
 .pin-bub .bn{font-size:14.5px;font-weight:800;letter-spacing:-0.025em;line-height:1;color:#fff;}
 .pin-bub .br{font-size:12px;font-weight:800;letter-spacing:0;line-height:1;color:#FCD34D;margin-left:1px;}
-.pin-bub-tail{position:absolute;left:0;top:0;width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid #111827;filter:drop-shadow(0 2px 2px rgba(15,23,42,.22));}
+.pin-bub-tail{position:absolute;left:0;top:0;width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid #111827;filter:drop-shadow(0 2px 2px rgba(15,23,42,.22));pointer-events:none;touch-action:none;}
 .pin-bub-tail.up{border-top:0;border-bottom:8px solid #111827;}
 
 /* 새싹 금천 출발 기준점: 검정 배지 [🏫 새싹 금천 | 출발] + 꼬리 + 위치 점 + 은은한 점선 반경 링 */
-.c-ring{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;}
+.c-ring{position:absolute;left:0;top:0;pointer-events:none;touch-action:none;overflow:visible;}
 .c-dot{position:absolute;left:0;top:0;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#111827;border:2.6px solid #fff;box-sizing:border-box;
-  box-shadow:0 0 0 1px rgba(17,24,39,.14),0 2px 5px rgba(15,23,42,.30);pointer-events:none;}
+  box-shadow:0 0 0 1px rgba(17,24,39,.14),0 2px 5px rgba(15,23,42,.30);pointer-events:none;touch-action:none;}
 .c-badge{position:absolute;left:0;top:0;z-index:50;display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 6px 0 9px;border-radius:999px;
   background:#111827;border:2px solid #fff;box-sizing:border-box;white-space:nowrap;
-  box-shadow:0 0 0 1.5px rgba(17,24,39,.38),0 8px 18px rgba(15,23,42,.42),0 2px 4px rgba(15,23,42,.30);pointer-events:none;}
+  box-shadow:0 0 0 1.5px rgba(17,24,39,.38),0 8px 18px rgba(15,23,42,.42),0 2px 4px rgba(15,23,42,.30);pointer-events:none;touch-action:none;}
 .c-badge .e{font-size:15px;line-height:1;display:block;}
 .c-badge .t{font-size:13px;font-weight:800;color:#fff;letter-spacing:-0.02em;line-height:1;}
 .c-badge .sub{font-size:10px;font-weight:800;color:#111827;background:#FCD34D;border-radius:999px;padding:3px 6px;line-height:1;letter-spacing:-0.01em;margin-left:1px;}
 .c-badge-tail{position:absolute;left:0;top:0;z-index:49;width:10px;height:10px;background:#111827;border-right:2px solid #fff;border-bottom:2px solid #fff;
-  transform:rotate(45deg);border-radius:0 0 1.5px 0;box-shadow:2px 2px 4px rgba(15,23,42,.26);pointer-events:none;}
+  transform:rotate(45deg);border-radius:0 0 1.5px 0;box-shadow:2px 2px 4px rgba(15,23,42,.26);pointer-events:none;touch-action:none;}
 
 /* GPS dot + badge */
 .gpswrap{width:0 !important;height:0 !important;overflow:visible !important;pointer-events:none !important;}
@@ -313,7 +318,7 @@ a{color:inherit;}
 .star:active{transform:scale(.88);}
 .star:disabled{opacity:.55;}
 .revform{display:flex;align-items:center;gap:6px;flex:1;min-width:0;margin:0;}
-.sh-field{flex:1;min-width:0;height:34px;padding:0 10px;border:none;border-radius:9px;background:var(--fill);font-size:13px;outline:none;appearance:none;-webkit-appearance:none;}
+.sh-field{flex:1;min-width:0;height:34px;padding:0 10px;border:none;border-radius:9px;background:var(--fill);font-size:16px;outline:none;appearance:none;-webkit-appearance:none;}  /* 16px 미만이면 iOS Safari가 포커스 시 페이지를 자동 확대한다 */
 .sh-field::placeholder{color:var(--label-3);}
 .sh-field:focus{box-shadow:0 0 0 2px var(--focus-ring);}
 .sh-minibtn{appearance:none;-webkit-appearance:none;flex:none;height:34px;padding:0 11px;border:none;border-radius:9px;background:var(--cta);color:var(--cta-fg);font-size:12.5px;font-weight:600;letter-spacing:0;}
