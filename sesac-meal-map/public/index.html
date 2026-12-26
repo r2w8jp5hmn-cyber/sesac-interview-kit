@@ -328,17 +328,7 @@ a{color:inherit;}
 .hpills{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px;}
 .hpill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:var(--fill);color:var(--label-2);font-size:11px;font-weight:700;line-height:1.45;letter-spacing:-0.01em;white-space:nowrap;}
 .hpill.visit{background:#111827;color:#FFFFFF;}
-/* v15.1: 상태 되돌리기 버튼 — 상세 시트 최상단 상태 영역(상태 한 줄 바로 아래) */
-.sh-revertbar{margin-top:8px;}
-.sh-revert{appearance:none;-webkit-appearance:none;width:100%;display:flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid rgba(17,17,17,.12);border-radius:10px;background:#FFFFFF;color:var(--label);font-size:13.5px;font-weight:800;letter-spacing:-0.02em;text-align:left;line-height:1.35;}
-.sh-revert:active{filter:brightness(.96);}
-.sh-revert:disabled{opacity:.5;}
-.sh-revert .rv-ico{flex:none;width:20px;height:20px;border-radius:999px;background:var(--fill);display:grid;place-items:center;font-size:12px;font-weight:800;color:var(--label);line-height:1;}
-.sh-revert .rv-txt{flex:none;white-space:nowrap;}
-.sh-revert .rv-sub{flex:1;min-width:0;text-align:right;font-size:11.5px;font-weight:600;color:var(--label-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-0.01em;}
-.sh-revert.c{background:#111827;color:#FFFFFF;border-color:#111827;}
-.sh-revert.c .rv-ico{background:rgba(255,255,255,.16);color:#FFFFFF;}
-.sh-revert.c .rv-sub{color:rgba(255,255,255,.62);}
+/* 상세 시트 보조 문장 */
 .sh-hrsdetail{margin-top:5px;font-size:11.5px;line-height:1.45;color:var(--label-3);letter-spacing:-0.01em;}
 /* 영업시간(유일한 표시 지점) — 라벨 · 값(전체, 여러 줄이면 값 칸 안에서 정렬) · 수정됨 배지 · 우측 수정 버튼 */
 .sh-hours{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:baseline;column-gap:6px;row-gap:2px;font-size:13px;line-height:1.5;letter-spacing:-0.01em;min-width:0;}
@@ -666,14 +656,7 @@ a{color:inherit;}
         <span class="mstat b" id="shStTxt">제로페이</span><span class="mdot" aria-hidden="true">·</span><span class="mtxt" id="shMetaTxt">약 57m(1분)</span><span class="mdot" aria-hidden="true">·</span><a class="sh-walk-link" id="shNaver" href="#" target="_blank" rel="noopener" aria-label="네이버 지도로 도보 길찾기">길찾기 ↗</a>
       </div>
       <!-- v16.3: 영업시간은 아래 영업시간 구역 한 곳에만 표시한다(같은 시간을 메타 줄·배지로 반복하지 않음) -->
-      <!-- v15.1: 문 닫음·비플식권·결제거절 등 바뀐 상태를 1탭으로 직전 상태로 되돌리기 -->
-      <div class="sh-revertbar" id="shRevertBar" hidden>
-        <button class="sh-revert" id="shRevertBtn" type="button" aria-label="직전 상태로 되돌리기">
-          <span class="rv-ico" aria-hidden="true">↩</span>
-          <span class="rv-txt" id="shRevertTxt">직전 상태로 되돌리기</span>
-          <span class="rv-sub" id="shRevertSub"></span>
-        </button>
-      </div>
+      <!-- v16.4: 상시 되돌리기 바 제거 — 되돌리기는 활성 상태 버튼을 한 번 더 탭했을 때 뜨는 토스트로만 제공 -->
       <!-- 개인 상태 배지(✓ 가본 곳)만 남긴다 — 영업시간 관련 안내는 아래 영업시간 구역 보조 1줄로 모음 -->
       <div class="hpills" id="shHoursPills" hidden></div>
     </div>

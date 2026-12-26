@@ -1529,7 +1529,6 @@
     renderRating(p);
     renderReviews(p);
     $$('.vb').forEach(function(b){ b.classList.toggle('on', b.dataset.v === p.status); });
-    renderRevert(p);
   }
 
   /* ---------- v15.1: 상태 되돌리기 (g·r·c 어느 것이든 1탭으로 직전 유효 상태로) ---------- */
@@ -1546,22 +1545,7 @@
     }
     return baseStatusOf(p);
   }
-  function renderRevert(p){
-    var bar = $('#shRevertBar'), btn = $('#shRevertBtn'), txt = $('#shRevertTxt'), sub = $('#shRevertSub');
-    if (!bar || !btn) return;
-    var base = baseStatusOf(p);
-    var show = !!p && p.status !== base;
-    bar.hidden = !show;
-    if (!show) return;
-    var prev = prevStatusOf(p);
-    var curLbl = p.status === 'c' ? '문 닫음' : ST[p.status].label;
-    var prevLbl = prev === 'c' ? '문 닫음' : ST[prev].label;
-    txt.textContent = p.status === 'c' ? '영업 중으로 되돌리기' : '직전 상태로 되돌리기';
-    sub.textContent = curLbl + ' → ' + prevLbl;
-    btn.classList.toggle('c', p.status === 'c');
-    btn.disabled = !!S.writing;
-    btn.setAttribute('aria-label', txt.textContent + ' (' + curLbl + '에서 ' + prevLbl + '로)');
-  }
+  /* v16.4: 상시 되돌리기 바 제거 — 되돌리기 동작(doRevert)은 활성 상태 버튼 재탭 토스트와 변경 완료 토스트에서만 호출 */
   function doRevert(mid){
     var p = BYID.get(mid);
     if (!p || S.writing) return;
@@ -1583,8 +1567,6 @@
       toast(e.message || '되돌리지 못했어요');
     });
   }
-  var shRevertBtnEl = $('#shRevertBtn');
-  if (shRevertBtnEl) shRevertBtnEl.addEventListener('click', function(){ if (S.sel != null) doRevert(S.sel); });
 
   /* ---------- 내 별점 · 한 줄 후기 (v8) — 닉네임 입력 없이 바로 저장 ---------- */
   function timeAgo(iso){
@@ -2579,8 +2561,21 @@
   function hideToast(){
     var el = $('#toast');
     el.classList.remove('show', 'tappable');
+    el.style.bottom = '';
     toastAction = null;
     clearTimeout(toastTimer);
+  }
+  /* v16.4: 모바일 상세 시트가 열려 있으면 토스트를 하단 버튼(됨/안 됨/문 닫음) 바로 위로 띄워 버튼을 가리지 않게 한다 */
+  function placeToast(el){
+    var app = $('.app'), verdict = $('.sh-verdict');
+    if (app && verdict && app.classList.contains('sheet-open') && window.innerWidth < 900){
+      var ar = app.getBoundingClientRect(), vr = verdict.getBoundingClientRect();
+      if (vr.height > 0 && vr.top > ar.top + 60 && vr.top < ar.bottom){
+        el.style.bottom = Math.round(ar.bottom - vr.top + 8) + 'px';
+        return;
+      }
+    }
+    el.style.bottom = '';
   }
   function toast(msg, action, ms){
     var el = $('#toast');
@@ -2588,8 +2583,9 @@
     el.classList.add('show');
     el.classList.toggle('tappable', !!action);
     toastAction = action || null;
+    placeToast(el);
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function(){ el.classList.remove('show', 'tappable'); toastAction = null; }, ms || (action ? 4500 : 2200));
+    toastTimer = setTimeout(function(){ el.classList.remove('show', 'tappable'); el.style.bottom = ''; toastAction = null; }, ms || (action ? 4500 : 2200));
   }
   $('#toast').addEventListener('click', function(){
     var fn = toastAction;
@@ -2675,7 +2671,7 @@
   }
 
   window.__meal = {
-    version: 'v16.3',
+    version: 'v16.4',
     state: S,
     places: function(){ return PLACES; },
     map: function(){ return map; },
