@@ -1682,6 +1682,8 @@
     var displayHt = weekdayHoursText(hrs.text);
     hrsValEl.textContent = displayHt || (hrs.text ? '평일 영업 없음' : '미등록');
     hrsValEl.classList.toggle('none', !displayHt);
+    /* v16.10: 모바일 라벨 '영업시간'은 미등록일 때만 보인다(CSS) — 시간이 있으면 시간만 */
+    var hrsRowEl = $('#shHoursRow'); if (hrsRowEl) hrsRowEl.classList.toggle('is-none', !displayHt);
     hrsTagEl.hidden = !hrs.edited;
     hrsTagEl.title = hrs.edited ? ((p.hb ? p.hb + ' · ' : '') + (p.ha ? shortDateTime(p.ha) : '') + ' 수정').trim() : '';
     hrsFormEl.hidden = !S.hoursEditing;
@@ -1769,9 +1771,8 @@
     stEl.className = 'mstat ' + st.cls;
     stEl.textContent = st.label;
     /* v16.7: 상세에서 '약 XXm(도보 N분)' 거리 표시 삭제(지도 말풍선·목록 행에만 유지) */
-    var nav = $('#shNaver');
-    nav.href = naverUrl(p);
-    nav.title = originText();
+    /* v16.10: 모바일 길찾기는 2행 오른쪽 끝(#shNaverM), 데스크톱은 메타 줄(#shNaver) — 같은 URL·제목 유지 */
+    $$('.sh-walk-link').forEach(function(a){ a.href = naverUrl(p); a.title = originText(); });
     renderRealInfo(p);
     renderRating(p);
     renderReviews(p);
@@ -2986,7 +2987,7 @@
   }
 
   window.__meal = {
-    version: 'v16.9',
+    version: 'v16.10',
     state: S,
     places: function(){ return PLACES; },
     map: function(){ return map; },
