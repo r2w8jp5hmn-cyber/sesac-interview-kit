@@ -1607,12 +1607,16 @@
     for (var i = 0; i < times.length; i++) if (h.indexOf(times[i]) < 0) return false;
     return true;
   }
-  /* v16.3: 영업시간이 '미등록'이면 같은 말을 반복하는 조각('지도 서비스에 영업시간 미등록')은 빼고 남긴다 */
+  /* v16.3: 영업시간이 '미등록'이면 같은 말을 반복하는 조각('지도 서비스에 영업시간 미등록')은 빼고 남긴다
+     v16.8: 영업시간이 '미등록'일 때 같은 뜻의 '방문 전 확인' 조각도 숨긴다 — 미등록 한 줄만 남김(표시용 필터만, 원본 데이터 무수정) */
   function sheetNoteText(info, hasHours){
     if (!info || !info.note) return '';
     if (hasHours) return String(info.note);
     var parts = String(info.note).split('·').map(function(s){ return s.trim(); }).filter(function(s){
-      return s && !/영업시간\s*(미등록|없음|미확인)/.test(s);
+      if (!s) return false;
+      if (/영업시간\s*(미등록|없음|미확인)/.test(s)) return false;
+      if (/^방문\s*전\s*확인$/.test(s)) return false;
+      return true;
     });
     return parts.join(' · ');
   }
@@ -2982,7 +2986,7 @@
   }
 
   window.__meal = {
-    version: 'v16.7',
+    version: 'v16.8',
     state: S,
     places: function(){ return PLACES; },
     map: function(){ return map; },
