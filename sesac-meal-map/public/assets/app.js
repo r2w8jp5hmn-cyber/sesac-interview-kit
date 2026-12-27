@@ -1771,7 +1771,7 @@
     stEl.className = 'mstat ' + st.cls;
     stEl.textContent = st.label;
     /* v16.7: 상세에서 '약 XXm(도보 N분)' 거리 표시 삭제(지도 말풍선·목록 행에만 유지) */
-    /* v16.10: 모바일 길찾기는 2행 오른쪽 끝(#shNaverM), 데스크톱은 메타 줄(#shNaver) — 같은 URL·제목 유지 */
+    /* v16.10~16.11: 길찾기는 2행 오른쪽 끝(#shNaverM) — 모바일·데스크톱 공통(같은 URL·제목을 #shNaver에도 같이 채운다) */
     $$('.sh-walk-link').forEach(function(a){ a.href = naverUrl(p); a.title = originText(); });
     renderRealInfo(p);
     renderRating(p);
@@ -2987,7 +2987,7 @@
   }
 
   window.__meal = {
-    version: 'v16.10',
+    version: 'v16.11',
     state: S,
     places: function(){ return PLACES; },
     map: function(){ return map; },

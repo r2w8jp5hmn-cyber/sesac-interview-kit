@@ -299,7 +299,7 @@ a{color:inherit;}
 .grab{width:36px;height:4px;border-radius:999px;background:var(--fill-2);margin:8px auto 2px;}
 
 /* v16.8 1행(모바일): [이모지] 가게명 + ♥ + ✕ / 2행(보조 메타): 식권 상태 · 카테고리 · 길찾기 ↗ — 상태·카테고리·길찾기가 ♥·✕ 버튼에 붙지 않도록 별도 줄로 내렸다(가게명만 말줄임). v16.10: 모바일(<900px)은 2줄 구조로 — 1행 [🍚 가게명 + 상태 · 카테고리] … [♥][✕] / 2행 [영업시간 값 + 연필] … [길찾기 ↗] (아래 max-width:899.98px) */
-/* 데스크톱은 아래 @media(min-width:900px)에서 대표 이미지 히어로 + [←] 1행 + [상태 · 길찾기] 2행으로 바꾼다. 거리(약 XXm·도보 N분)는 상세에서 표시하지 않는다(지도 말풍선·목록에 이미 있음) */
+/* v16.11: 데스크톱도 아래 @media(min-width:900px)에서 대표 이미지 히어로 + 같은 2줄 헤더([← 이모지 가게명 + 상태] / [영업시간 + 연필 · 길찾기 ↗])로 통일한다. 거리(약 XXm·도보 N분)는 상세에서 표시하지 않는다(지도 말풍선·목록에 이미 있음) */
 .sh-head{padding:2px 0 5px;}
 .sh-when{padding:6px 0 7px;border-top:1px solid var(--sh-line);}
 .sh-title{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-areas:"emoji name fav close" "tags tags tags tags";align-items:center;column-gap:8px;row-gap:2px;margin:0;min-width:0;}
@@ -316,7 +316,7 @@ a{color:inherit;}
 .sh-tags .mdot{flex:none;opacity:.55;}
 .sh-walk-link{flex:none;color:#111;font-size:12px;font-weight:700;line-height:1.4;letter-spacing:-0.02em;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px;white-space:nowrap;}
 .sh-walk-link:active{opacity:.5;}
-.sh-walk-m{display:none;}   /* v16.10: 모바일 2행 오른쪽 끝 길찾기 전용 */
+.sh-walk-m{display:none;}   /* v16.10: 모바일 2행 오른쪽 끝 길찾기 전용 — v16.11부터 데스크톱 2행 오른쪽 끝에도 표시(#shNaver 숨김) */
 .sh-fav{appearance:none;-webkit-appearance:none;grid-area:fav;flex:none;width:28px;height:28px;padding:0;border:none;border-radius:999px;background:var(--fill);color:var(--label-2);font-size:12px;font-weight:700;letter-spacing:-0.02em;display:inline-flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap;transition:background-color .12s,color .12s,transform .12s;}
 .sh-fav svg{width:15px;height:15px;display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;}
 .sh-fav #shFavTxt{display:none;}
@@ -344,7 +344,7 @@ a{color:inherit;}
 .sh-hours-tag{align-self:center;font-size:10.5px;font-weight:700;line-height:1.45;letter-spacing:-0.01em;color:rgb(var(--c-g-ink));background:rgb(var(--c-g-bg));padding:1px 6px;border-radius:999px;white-space:nowrap;}
 .sh-hours-b{align-self:baseline;appearance:none;-webkit-appearance:none;border:none;background:transparent;padding:4px 0;margin:-4px 0;font-size:12px;font-weight:600;line-height:1.5;color:var(--label-2);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px;white-space:nowrap;}
 .sh-hours-b:active{opacity:.5;}
-.sh-edit-ico{display:none;}   /* v16.10: 모바일 연필 아이콘(데스크톱은 '수정' 글자) */
+.sh-edit-ico{display:none;}   /* v16.10: 모바일 연필 아이콘 — v16.11부터 데스크톱도 연필 아이콘('수정' 글자 숨김) */
 /* v16.3: 영업시간 보조 1줄 — 영업시간 문자열에 없는 핵심 운영 정보(휴무·브레이크·라스트오더·점심 불가)만 모은다 */
 .sh-hours-aux{margin-top:5px;font-size:12px;font-weight:600;line-height:1.5;letter-spacing:-0.01em;color:var(--label-2);overflow-wrap:anywhere;}
 .sh-hours-form{display:flex;align-items:center;gap:6px;margin-top:8px;}
@@ -515,13 +515,14 @@ a{color:inherit;}
   .sheet{ z-index:650; padding:0 16px 24px; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; opacity:0; pointer-events:none; }
   .app.side-detail .sheet{ opacity:1; pointer-events:auto; }
   .sheet .grab{ display:none; }
-  .sheet .sh-back{ display:grid; }
-  .sheet .sh-name{ font-size:21px; white-space:normal; overflow:visible; text-overflow:clip; }
-  .sheet .sh-inner{ transition:opacity 220ms ease, transform 220ms cubic-bezier(0.22,1,0.36,1); transform:translateX(-12px); }
+  .sheet .sh-back{ display:grid; width:28px; height:28px; }
+  .sheet .sh-name{ font-size:19px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sheet .sh-inner{ min-height:100%; display:flex; flex-direction:column; transition:opacity 220ms ease, transform 220ms cubic-bezier(0.22,1,0.36,1); transform:translateX(-12px); }
   .app.side-detail .sheet .sh-inner{ transform:none; }
 
-  /* v16.7: 노트북(>=900px) 대표 이미지 히어로 복원(v16.4 배너) — 카테고리·별점(좌하단) + '대표 이미지' 필(우하단) */
-  .sh-hero{ display:block; position:relative; margin:0 -16px; height:150px; overflow:hidden; background:var(--fill); }
+  /* v16.11: 노트북(>=900px) — 대표 이미지 히어로 유지(150~160px, 카테고리·별점 좌하단 + '대표 이미지' 필 우하단) + 그 아래는 모바일 v16.10과 같은 2줄 미니멀 헤더/정리.
+     섹션 세로 패딩은 모바일보다 +2~4px 여유 있게(헤더 12/13 · 영업시간 12/13 · 메뉴 12 · 됨/안됨 12 · 별점 12/14 · 각주 12) */
+  .sh-hero{ display:block; position:relative; margin:0 -16px; height:160px; overflow:hidden; background:var(--fill); }
   .sh-hero img{ display:block; width:100%; height:100%; object-fit:cover; }
   .sh-hero::after{ content:""; position:absolute; left:0; right:0; bottom:0; height:52%; background:linear-gradient(to bottom, rgba(15,20,26,0), rgba(15,20,26,.60)); pointer-events:none; }
   .sh-heroinfo{ position:absolute; left:12px; right:12px; bottom:10px; z-index:2; display:flex; align-items:center; justify-content:space-between; gap:8px; pointer-events:none; }
@@ -530,22 +531,57 @@ a{color:inherit;}
   .sh-herocat{ overflow:hidden; text-overflow:ellipsis; }
   .sh-herostar{ flex:none; color:#FCD34D; }
   .sh-thumbtag{ flex:none; background:rgba(15,20,26,.42); color:rgba(255,255,255,.88); font-size:10px; font-weight:600; line-height:1.45; letter-spacing:-0.01em; padding:2px 7px; border-radius:999px; pointer-events:none; }
-  /* 데스크톱 1행(← 이모지 가게명 ♥ ✕) + 2행(식권 상태 · 길찾기) — 카테고리는 히어로, 평균 별점은 히어로 별점 한 곳에만 */
-  .sheet .sh-head{ padding:10px 0 12px; }
-  .sheet .sh-title{ grid-template-columns:auto auto minmax(0,1fr) auto auto; grid-template-areas:"back emoji name fav close" "tags tags tags tags tags"; column-gap:7px; row-gap:4px; }
-  .sheet .sh-emoji{ font-size:19px; }
-  .sheet .sh-tags{ font-size:12.5px; gap:5px; }
-  .sheet .sh-tags #shCatTxt,.sheet .sh-tags .catdot{ display:none; }
-  .sheet .sh-walk-link{ font-size:12.5px; }
-  .sheet .sh-fav{ width:auto; height:30px; padding:0 9px 0 7px; justify-content:flex-start; }
-  .sheet .sh-fav #shFavTxt{ display:inline; }
-  .sheet .sh-close{ width:30px; height:30px; }
+  /* v16.11: 1행 [← 이모지 가게명 + 상태] … [♥][✕] — 카테고리는 히어로 좌하단 필(중복 0), 평균 별점은 히어로 별점 한 곳에만. 긴 이름은 가게명만 말줄임 */
+  .sheet .sh-head{ padding:12px 0 13px; }
+  .sheet .sh-title{ display:flex; align-items:center; gap:6px; min-width:0; }
+  .sheet .sh-back,.sheet .sh-fav,.sheet .sh-close{ flex:none; width:28px; height:28px; padding:0; }
+  .sheet .sh-back:hover,.sheet .sh-fav:hover,.sheet .sh-close:hover{ background:var(--fill-2); }
+  .sheet .sh-emoji{ flex:none; font-size:19px; }
+  .sheet .sh-name{ flex:0 1 auto; min-width:0; font-size:19px; font-weight:800; color:#111; }
+  .sheet .sh-tags{ flex:none; font-size:12px; gap:0; }
+  .sheet .sh-tags .mstat{ font-weight:600; }
+  .sheet .sh-tags .mdot,.sheet .sh-tags #shCatTxt,.sheet .sh-tags .catdot{ display:none; }
+  .sheet .sh-tags .sh-walk-link{ display:none; }
+  .sheet .sh-fav{ margin-left:auto; justify-content:center; }
+  .sheet .sh-fav #shFavTxt{ display:none; }
   .sheet .sh-avg{ display:none !important; }
-  .sheet .sh-when{ padding:10px 0 12px; }
-  .sheet .sh-facts{ padding:10px 0; }
-  .sheet .sh-verdict{ gap:8px; padding:10px 0; }
-  .sheet .sh-rate{ padding:10px 0; }
-  .sheet .hpills{ margin-top:7px; }
+  /* v16.11: 2행 [영업시간 값 + 연필 아이콘] … [길찾기 ↗] (구분선은 .sh-when border-top) — '영업시간' 라벨은 미등록일 때만 */
+  .sheet .sh-when{ padding:12px 0 13px; }
+  .sheet .sh-hours{ display:flex; align-items:center; gap:6px; min-width:0; }
+  .sheet .sh-hours-k{ flex:none; display:none; font-size:12px; font-weight:500; color:var(--label-3); }
+  .sheet .sh-hours.is-none .sh-hours-k{ display:inline; }
+  .sheet .sh-hours-v{ flex:0 1 auto; min-width:0; font-size:13px; font-weight:500; color:#2b3038; }
+  .sheet .sh-hours-v.none{ color:var(--label-3); }
+  .sheet .sh-hours-tag{ flex:none; }
+  .sheet .sh-hours-b{ flex:none; width:28px; height:28px; margin:0 -2px; padding:0; border-radius:999px; background:transparent; color:var(--label-3); display:grid; place-items:center; text-decoration:none; }
+  .sheet .sh-hours-b:hover{ background:var(--fill); color:var(--label-2); }
+  .sheet .sh-hours-b:active{ background:var(--fill); opacity:1; }
+  .sheet .sh-edit-txt{ display:none; }
+  .sheet .sh-edit-ico{ display:block; width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+  .sheet .sh-walk-m{ display:inline-flex; align-items:center; flex:none; margin:-6px 0 -6px auto; padding:6px 0; font-size:13px; font-weight:600; color:#2b3038; letter-spacing:-0.02em; text-decoration:none; white-space:nowrap; }
+  .sheet .sh-walk-m:hover{ opacity:.65; }
+  .sheet .sh-walk-m:active{ opacity:.5; }
+  .sheet .hpills{ margin-top:8px; }
+  /* v16.11: 대표 메뉴 — 세로 장식선 없는 깔끔한 2열 */
+  .sheet .sh-facts{ padding:12px 0; }
+  .sheet .sh-menu-list{ row-gap:8px; }
+  .sheet .sh-menu-list .mrow:nth-child(even)::before{ display:none; }
+  .sheet .sh-menu-list .mnm{ font-size:13px; font-weight:600; color:#2b3038; }
+  .sheet .sh-menu-list .mpr{ font-size:12px; font-weight:600; color:var(--label-2); }
+  .sheet .sh-menu-list .unreg{ font-size:13px; }
+  .sheet .sh-subnote{ font-size:12px; }
+  .sheet .sh-hours-aux{ font-size:12px; font-weight:500; }
+  /* v16.11: 됨/안 됨/문 닫음 — 미선택은 투명 + 1px 옅은 테두리, 선택된 .on 1개만 포인트 컬러 채움 */
+  .sheet .sh-verdict{ gap:8px; padding:12px 0; }
+  .sheet .vb{ font-size:13px; background:transparent; color:#2b3038; box-shadow:inset 0 0 0 1px rgba(17,17,17,.10); }
+  .sheet .vb:not(.on):not(:disabled):hover{ background:var(--fill); }
+  .sheet .vb.on{ box-shadow:none; font-weight:700; }
+  .sheet .vb.g.on{ background:rgb(var(--c-g-bg)); color:rgb(var(--c-g-ink)); }
+  .sheet .vb.r.on{ background:rgb(var(--c-r-bg)); color:rgb(var(--c-r-ink)); }
+  .sheet .vb.c.on{ background:var(--cta-soft); color:var(--cta-soft-fg); }
+  .sheet .sh-rate{ padding:12px 0 14px; }
+  /* v16.11: 각주는 패널 맨 아래에 차분하고 작게(내용이 짧으면 패널 바닥에 고정, 길면 내용 끝에 붙는다) */
+  .sheet .sh-micro{ margin:auto 2px 0; padding:12px 0 0; font-size:12px; }
 
   /* 지도 위 컨트롤·출처·토스트 — 패널이 열린 만큼 왼쪽으로 비켜난다.
      v16.7: 스택 순서(위→아래) [300m/500m 원형 토글] → [🎲] → [내 위치] → [+ / −] — mapctl 은 +/− 알약(78px)+8px 만큼 위로 */
@@ -758,7 +794,7 @@ a{color:inherit;}
   <!-- 데스크톱(>= 900px) 전용: 우측 목록 패널이 숨겨졌을 때 지도 우상단에 뜨는 목록 열기 버튼 -->
   <button class="side-show" id="btnShowList" type="button" aria-label="목록 보기" title="목록 보기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg><span>목록</span></button>
 
-  <!-- ===== 매장 카드 (v16.10 모바일 미니멀 — [🍚 가게명 + 상태·카테고리] [♥][✕] / 구분선 / [영업시간 값 + 연필] [길찾기↗] / 구분선 / 대표 메뉴(선 없는 2열) / 구분선 / 됨·안 됨·문 닫음(선택 1개만 컬러) / 구분선 / 내 별점·한 줄 후기·등록 / 각주는 펼쳤을 때만. 데스크톱은 기존 히어로·2행 헤더·수정 글자 유지) ===== -->
+  <!-- ===== 매장 카드 (v16.10 모바일 미니멀 / v16.11 데스크톱 동일 톤 — [←🍚 가게명 + 상태] [♥][✕] / 구분선 / [영업시간 값 + 연필] [길찾기↗] / 구분선 / 대표 메뉴(선 없는 2열) / 구분선 / 됨·안 됨·문 닫음(선택 1개만 컬러) / 구분선 / 내 별점·한 줄 후기·등록 / 각주는 모바일은 펼쳤을 때만·데스크톱은 맨 아래에 차분하게 작게. 데스크톱은 맨 위 대표 이미지 히어로 유지) ===== -->
   <div class="scrim" id="scrim"></div>
   <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="매장 카드">
    <div class="sh-inner">
@@ -775,7 +811,7 @@ a{color:inherit;}
       </div>
     </div>
     <div class="sh-head">
-      <!-- ① 1행: [← 목록(데스크톱)] [이모지] 가게명 + ♥ + ✕ / 2행(보조 메타): 식권 상태 · 카테고리 · 길찾기 ↗ — 모바일 v16.10은 2줄: 1행 [🍚 가게명 + 상태 · 카테고리] [♥][✕] / 구분선 / 2행 [영업시간 + 연필] [길찾기 ↗] (거리·도보 시간은 상세에서 표시하지 않음) -->
+      <!-- ① 2줄 헤더(모바일 v16.10 = 데스크톱 v16.11): 1행 [←🍚 가게명 + 상태(데스크톱은 카테고리가 히어로 필이라 상태만) / 모바일은 상태 · 카테고리] [♥][✕] / 구분선 / 2행 [영업시간 + 연필] [길찾기 ↗] (거리·도보 시간은 상세에서 표시하지 않음) -->
       <div class="sh-title">
         <button class="sh-back" id="shBack" type="button" aria-label="목록으로 돌아가기" title="목록으로 돌아가기">←</button>
         <span class="sh-emoji" id="shEmoji" aria-hidden="true">🍚</span>
@@ -867,6 +903,6 @@ a{color:inherit;}
 </div>
 
 <script src="assets/maplibre-gl.js"></script>
-<script src="assets/app.js?v=16.10"></script>
+<script src="assets/app.js?v=16.11"></script>
 </body>
 </html>
