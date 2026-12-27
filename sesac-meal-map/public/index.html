@@ -86,6 +86,11 @@ a{color:inherit;}
 .searchwrap input::placeholder{color:var(--label-3);}
 .searchwrap input::-webkit-search-cancel-button{display:none;}
 .searchwrap:focus-within{box-shadow:0 0 0 2px var(--focus-ring);border-radius:10px;}
+/* v16.6: 검색어 지우기 × — 입력값이 있을 때만 보인다(검색 결과 패널 닫고 전체 지도로 복귀) */
+.qclear{position:absolute;right:4px;top:4px;width:32px;height:32px;padding:0;border:none;border-radius:999px;background:transparent;color:var(--label-2);display:none;place-items:center;font-size:12px;font-weight:700;line-height:1;}
+.searchwrap.q-nonempty .qclear{display:grid;}
+.searchwrap.q-nonempty input{padding-right:38px;}
+.qclear:active{background:var(--fill);}
 /* v15: 내 이름 버튼 — 검색창 오른쪽 작은 알약 (미선택 '내 이름' · 선택 시 이름) */
 .meBtn{appearance:none;-webkit-appearance:none;flex:none;height:40px;max-width:120px;padding:0 11px 0 9px;border:none;border-radius:10px;background:var(--card);color:var(--label-2);font-size:13px;font-weight:700;letter-spacing:-0.02em;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;transition:background-color .15s,color .15s,transform .12s;}
 .meBtn .glyph{width:17px;height:17px;}
@@ -135,6 +140,10 @@ a{color:inherit;}
 .mapctl button.gps svg{width:22px;height:22px;}
 /* GPS 켜짐: 흰 버튼 유지, 크로스헤어 선만 파란색 */
 .mapctl button.gps.on{background:#FFFFFF;border-color:rgba(0,0,0,.08);color:#2563EB;}
+/* v16.6: 반경 300m/500m 원형 토글 — 모바일·데스크톱 공통 🎲 바로 위(44×44 · 2px 테두리 색이 지도 반경 원 색과 연동) */
+.mapctl button.rad{display:grid; width:44px; height:44px; padding:0; border:2px solid rgba(0,0,0,.08); font-size:11px; font-weight:800; letter-spacing:-0.03em; color:#111111; font-variant-numeric:tabular-nums;}
+.mapctl button.rad.r300{border-color:#d97706;}
+.mapctl button.rad.r500{border-color:#a78bfa;}
 /* v16.5: 지도 확대·축소 버튼 — 모바일에서는 숨김(데스크톱 규칙은 @media min-width:900px 에서 표시) */
 .zoomctl{display:none;}
 .osm{position:absolute;left:12px;bottom:calc(var(--peek-h) + 5px);z-index:400;font-size:9.5px;font-weight:500;color:var(--label-3);padding:0;letter-spacing:0;pointer-events:none;transition:opacity .15s;}
@@ -280,41 +289,31 @@ a{color:inherit;}
 .maplink .glyph{width:14px;height:14px;}
 .empty{padding:28px 10px;text-align:center;color:var(--label-2);font-size:14px;line-height:1.6;background:var(--card);}
 
-/* ===== bottom sheet — hero 대표 이미지 + 미니멀 상세 ===== */
-.scrim{position:absolute;inset:0;background:var(--scrim);z-index:700;opacity:0;pointer-events:none;transition:opacity .2s;}
-.scrim.open{opacity:1;pointer-events:auto;}
-.sheet{position:absolute;left:0;right:0;bottom:0;z-index:800;background:var(--sheet-bg);border-radius:18px 18px 0 0;padding:0 18px calc(12px + env(safe-area-inset-bottom));transform:translateY(106%);transition:transform .26s cubic-bezier(.22,1,.36,1);max-height:calc(100dvh - 24px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}
+/* ===== bottom sheet (v16.6: 대표 이미지 제거 · 중복 정보 0 · 초압축 3행 + 구분선) ===== */
+/* v16.6: 상세 시트 딤(scrim) 제거 — 지도를 어둡게 덮지 않고 지도·경로가 선명하게 보인다(지도 빈 곳 탭 → 닫기). */
+.scrim{position:absolute;inset:0;background:transparent;z-index:700;opacity:0;pointer-events:none;transition:opacity .2s;}
+.scrim.open{opacity:0;pointer-events:none;}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:800;background:var(--sheet-bg);border-radius:18px 18px 0 0;padding:0 16px calc(10px + env(safe-area-inset-bottom));transform:translateY(106%);transition:transform .26s cubic-bezier(.22,1,.36,1);max-height:calc(100dvh - 24px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}
 .sheet.open{transform:translateY(0);}
 .grab{width:36px;height:4px;border-radius:999px;background:var(--fill-2);margin:8px auto 2px;}
 
-/* hero — 전폭 대표 이미지 배너(~150px) + 하단 스크림 + 카테고리·별점(좌하단) + 대표 이미지 필(우하단) + 우상단 닫기 */
-.sh-hero{position:relative;margin:0 -18px;height:150px;overflow:hidden;background:var(--fill);}
-.sh-hero img{display:block;width:100%;height:100%;object-fit:cover;}
-.sh-hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:52%;background:linear-gradient(to bottom, rgba(15,20,26,0), rgba(15,20,26,.60));pointer-events:none;}
-.sh-heroinfo{position:absolute;left:12px;right:12px;bottom:10px;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none;}
-.sh-htags{display:flex;align-items:center;gap:6px;min-width:0;}
-.sh-herocat,.sh-herostar{display:inline-flex;align-items:center;max-width:100%;background:rgba(15,20,26,.58);color:#FFFFFF;font-size:11.5px;font-weight:700;line-height:1.45;letter-spacing:-0.01em;padding:3px 9px;border-radius:999px;white-space:nowrap;}
-.sh-herocat{overflow:hidden;text-overflow:ellipsis;}
-.sh-herostar{flex:none;color:#FCD34D;}
-.sh-thumbtag{flex:none;background:rgba(15,20,26,.42);color:rgba(255,255,255,.88);font-size:10px;font-weight:600;line-height:1.45;letter-spacing:-0.01em;padding:2px 7px;border-radius:999px;pointer-events:none;}
-.sh-close{appearance:none;-webkit-appearance:none;position:absolute;top:10px;right:10px;z-index:3;width:36px;height:36px;border:1px solid rgba(0,0,0,.08);border-radius:999px;background:#FFFFFF;color:#1A1A1A;display:grid;place-items:center;font-size:14px;line-height:1;box-shadow:0 1px 4px rgba(0,0,0,.16);padding:0;}
-.sh-close:active{transform:scale(.95);}
-.sh-back{display:none;appearance:none;-webkit-appearance:none;position:absolute;top:10px;left:10px;z-index:3;height:36px;padding:0 12px 0 10px;border:1px solid rgba(0,0,0,.08);border-radius:999px;background:#FFFFFF;color:#1A1A1A;font-size:13px;font-weight:700;letter-spacing:-0.01em;line-height:1;box-shadow:0 1px 4px rgba(0,0,0,.16);align-items:center;white-space:nowrap;}
-.sh-back:active{opacity:.7;}
-
-/* v16.3: 상세 시트는 [제목·메타] [영업시간] [대표 메뉴] [별점·후기] [됨/안 됨/문 닫음] 구역을 옅은 1px 선으로 나눈다 */
-.sh-head{padding:12px 0;}
-.sh-when{padding:12px 0;border-top:1px solid var(--sh-line);}
-/* v15: 매장명 줄 + 오른쪽 찜 토글 버튼 */
-.sh-title{display:flex;align-items:flex-start;gap:10px;margin:0 0 2px;}
-.sh-name{flex:1;min-width:0;margin:0;font-size:25px;font-weight:800;letter-spacing:-0.025em;line-height:1.25;text-wrap:balance;}
-.sh-fav{appearance:none;-webkit-appearance:none;flex:none;margin-top:2px;height:32px;padding:0 11px 0 9px;border:none;border-radius:999px;background:var(--fill);color:var(--label-2);font-size:12.5px;font-weight:700;letter-spacing:-0.02em;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;transition:background-color .12s,color .12s,transform .12s;}
-.sh-fav svg{width:15px;height:15px;display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;}
+/* v16.6 1행: [이모지] 가게명 + (오른쪽) ♥ 찜 · ✕ 닫기 (대표 이미지 배너 제거) */
+.sh-head{padding:4px 0 8px;}
+.sh-when{padding:8px 0 10px;border-top:1px solid var(--sh-line);}
+.sh-title{display:flex;align-items:center;gap:7px;margin:0;min-width:0;}
+.sh-emoji{flex:none;font-size:19px;line-height:1;transform:translateY(-1px);}
+.sh-name{flex:1;min-width:0;margin:0;font-size:19px;font-weight:800;letter-spacing:-0.025em;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.sh-fav{appearance:none;-webkit-appearance:none;flex:none;height:30px;padding:0 9px 0 7px;border:none;border-radius:999px;background:var(--fill);color:var(--label-2);font-size:12px;font-weight:700;letter-spacing:-0.02em;display:inline-flex;align-items:center;gap:3px;white-space:nowrap;transition:background-color .12s,color .12s,transform .12s;}
+.sh-fav svg{width:14px;height:14px;display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;}
 .sh-fav.on{background:rgb(252 231 235);color:rgb(159 18 57);}
 .sh-fav.on svg{fill:currentColor;}
 .sh-fav:active{transform:scale(.95);}
-/* 매장명 아래 한 줄 — 상태(짧게) · 거리(도보) · 길찾기. 영업시간은 아래 영업시간 구역 한 곳에만(v16.3). flex-wrap 은 넘침 안전망 */
-.sh-meta{margin:4px 0 0;font-size:12.5px;color:var(--label-2);line-height:1.5;letter-spacing:-0.02em;display:flex;align-items:center;flex-wrap:wrap;gap:0 5px;row-gap:1px;}
+.sh-close{appearance:none;-webkit-appearance:none;flex:none;width:30px;height:30px;padding:0;border:none;border-radius:999px;background:var(--fill);color:var(--label-2);display:grid;place-items:center;font-size:12px;line-height:1;}
+.sh-close:active{transform:scale(.95);}
+.sh-back{appearance:none;-webkit-appearance:none;flex:none;width:28px;height:28px;padding:0;border:none;border-radius:999px;background:var(--fill);color:var(--label);display:none;place-items:center;font-size:14px;font-weight:700;line-height:1;}
+.sh-back:active{opacity:.7;}
+/* 2행(메타 1줄) — 식권 상태 · 거리(도보) · 카테고리 · 길찾기. 영업시간·별점은 여기 중복하지 않는다 */
+.sh-meta{margin:5px 0 0;font-size:12.5px;color:var(--label-2);line-height:1.5;letter-spacing:-0.02em;display:flex;align-items:center;flex-wrap:wrap;gap:0 5px;row-gap:1px;}
 .sh-meta .mstat{flex:none;font-weight:700;white-space:nowrap;}
 .sh-meta .mstat.g{color:rgb(var(--c-g-ink));}
 .sh-meta .mstat.b{color:rgb(var(--c-b-ink));}
@@ -322,6 +321,7 @@ a{color:inherit;}
 .sh-meta .mstat.r{color:rgb(var(--c-r-ink));}
 .sh-meta .mstat.c{color:rgb(var(--c-c-ink));}
 .sh-meta .mtxt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.sh-meta .mcat{flex:none;white-space:nowrap;}
 .sh-meta .mdot{flex:none;opacity:.55;}
 .sh-walk-link{flex:none;color:#111;font-size:12.5px;font-weight:700;line-height:1.5;letter-spacing:-0.02em;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px;white-space:nowrap;}
 .sh-walk-link:active{opacity:.5;}
@@ -350,9 +350,9 @@ a{color:inherit;}
 .sh-subnote.stale{color:rgb(var(--c-y-ink));}
 
 /* 대표 메뉴 — 카드 박스 없이 옅은 1px 구분선, 한 줄 2열 그리드(홀수·1개도 깔끔하게). 확인된 메뉴가 없는 매장은 구역 자체를 숨긴다 */
-.sh-facts{padding:12px 0;border-top:1px solid var(--sh-line);}
+.sh-facts{padding:10px 0;border-top:1px solid var(--sh-line);}
 .sh-fact{padding:0;}
-.sh-menu-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px;row-gap:9px;}
+.sh-menu-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px;row-gap:7px;}
 .sh-menu-list .mrow{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:0;padding:0;line-height:1.3;}
 .sh-menu-list .mrow:nth-child(even)::before{content:"";position:absolute;left:-8px;top:2px;bottom:2px;width:1px;background:rgba(17,17,17,.08);}
 .sh-menu-list .mrow:only-child{grid-column:1 / -1;}
@@ -361,9 +361,9 @@ a{color:inherit;}
 .sh-menu-list .mpr{font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-0.01em;color:var(--label-2);line-height:1.4;white-space:nowrap;}
 .sh-menu-list .unreg{font-size:13.5px;font-weight:500;color:var(--label-3);letter-spacing:-0.01em;}
 
-/* 별점 + 한 줄 후기 — 한 줄 */
-/* 별점·후기 구역 — 위 구역과 옅은 선으로 나누고, 별점 줄과 후기 목록은 한 구역 안에 둔다 */
-.sh-rate{padding:12px 0;border-top:1px solid var(--sh-line);}
+/* 별점 + 한 줄 후기 — 한 줄 (v16.6: 평균 별점은 이 구역 한 곳에만, 후기·별점은 위로 확장하면 전체 열람) */
+.sh-rate{padding:10px 0;border-top:1px solid var(--sh-line);}
+.sh-avg{margin:0 0 4px;font-size:11.5px;font-weight:700;line-height:1.45;letter-spacing:-0.01em;color:#B45309;}
 .sh-ratebar{display:flex;align-items:center;gap:8px;padding:0;}
 .stars{display:flex;align-items:center;gap:1px;flex:none;}
 .star{appearance:none;-webkit-appearance:none;border:none;background:transparent;width:25px;height:34px;padding:0;display:grid;place-items:center;font-size:24px;line-height:1;color:#D1D5DB;transition:color .12s ease-out,transform .12s ease-out;flex:none;}
@@ -394,7 +394,7 @@ a{color:inherit;}
 .revdel:active{opacity:.5;}
 .revtext{margin:1px 0 0;font-size:13.5px;line-height:1.5;color:var(--label);overflow-wrap:anywhere;}
 
-.sh-verdict{display:flex;gap:8px;margin-top:0;padding-top:12px;border-top:1px solid var(--sh-line);}
+.sh-verdict{display:flex;gap:8px;margin-top:0;padding:10px 0;border-top:1px solid var(--sh-line);}
 .vb{flex:1;min-height:44px;padding:0 14px;border:none;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;line-height:1.35;letter-spacing:normal;}
 .vb:active{filter:brightness(.96);}
 .vb.g{background:rgb(var(--c-g-bg));color:rgb(var(--c-g-ink));}
@@ -402,7 +402,7 @@ a{color:inherit;}
 .vb.c{background:var(--cta-soft);color:var(--cta-soft-fg);}
 .vb.on{box-shadow:inset 0 0 0 1.5px currentColor;}
 .vb:disabled{opacity:.5;}
-.sh-micro{margin:10px 2px 0;font-size:11.5px;color:var(--label-3);line-height:1.5;text-align:center;word-break:keep-all;}
+.sh-micro{margin:0 2px;padding:8px 0 2px;border-top:1px solid var(--sh-line);font-size:11px;color:var(--label-3);line-height:1.45;text-align:center;word-break:keep-all;}
 
 /* ===== v15: 내 이름 선택 시트 (모바일 바텀시트 · 데스크톱 가운데 모달) ===== */
 .nscrim{position:absolute;inset:0;background:var(--scrim);z-index:950;opacity:0;pointer-events:none;transition:opacity .2s;}
@@ -507,19 +507,21 @@ a{color:inherit;}
   .app.side-detail .peek{ pointer-events:none; }
 
   /* 상세 뷰 — 같은 패널 안에서 220ms 페이드 + ±12px 슬라이드(우측 패널 기준: 새 화면은 지도 쪽에서) */
-  .sheet{ z-index:650; padding:0 16px 28px; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; opacity:0; pointer-events:none; }
+  .sheet{ z-index:650; padding:0 16px 24px; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; opacity:0; pointer-events:none; }
   .app.side-detail .sheet{ opacity:1; pointer-events:auto; }
   .sheet .grab{ display:none; }
-  .sheet .sh-hero{ margin:0 -16px; height:150px; }
-  .sheet .sh-back{ display:inline-flex; align-items:center; gap:4px; }
+  .sheet .sh-back{ display:grid; }
+  .sheet .sh-name{ font-size:21px; white-space:normal; overflow:visible; text-overflow:clip; }
   .sheet .sh-inner{ transition:opacity 220ms ease, transform 220ms cubic-bezier(0.22,1,0.36,1); transform:translateX(-12px); }
   .app.side-detail .sheet .sh-inner{ transform:none; }
 
-  /* 지도 위 컨트롤·출처·토스트 — 패널이 열린 만큼 왼쪽으로 비켜난다 */
-  .mapctl{ bottom:16px; right:calc(var(--side-cur) + 12px); transition:right 320ms cubic-bezier(0.22,1,0.36,1), opacity .15s; }
-  /* v16.5: 지도 확대·축소 — mapctl(🎲·내 위치) 스택 바로 위에 세로 알약(40px 폭 · 38px 버튼 2개 · 1px 옅은 구분선).
-     mapctl 과 같은 흰 바탕·테두리·그림자·색을 쓰고, 패널이 열린 만큼 같은 속도로 왼쪽으로 비켜난다. */
-  .zoomctl{ position:absolute; right:calc(var(--side-cur) + 12px); bottom:calc(16px + 40px + 8px + 40px + 12px); z-index:430;
+  /* 지도 위 컨트롤·출처·토스트 — 패널이 열린 만큼 왼쪽으로 비켜난다.
+     v16.6: 스택 순서(위→아래) [300m/500m 원형 토글] → [🎲] → [내 위치] → [+ / −] — mapctl 은 +/− 알약(78px)+8px 만큼 위로 */
+  .mapctl{ bottom:calc(16px + 78px + 8px); right:calc(var(--side-cur) + 12px); transition:right 320ms cubic-bezier(0.22,1,0.36,1), opacity .15s; }
+  /* v16.5: 지도 확대·축소 — 스택 맨 아래 세로 알약(40px 폭 · 38px 버튼 2개 · 1px 옅은 구분선).
+     mapctl 과 같은 흰 바탕·테두리·그림자·색을 쓰고, 패널이 열린 만큼 같은 속도로 왼쪽으로 비켜난다.
+     v16.6: 44px 원형 토글과 중심축 정렬(right 14px). */
+  .zoomctl{ position:absolute; right:calc(var(--side-cur) + 14px); bottom:16px; z-index:430;
     display:flex; flex-direction:column; width:40px; background:#FFFFFF; border:1px solid rgba(0,0,0,.08); border-radius:20px;
     box-shadow:0 1px 4px rgba(0,0,0,.10); overflow:hidden; transition:right 320ms cubic-bezier(0.22,1,0.36,1), opacity .15s; }
   .zoomctl button{ appearance:none; -webkit-appearance:none; width:100%; height:38px; padding:0; border:none; border-radius:0; background:transparent;
@@ -549,6 +551,36 @@ a{color:inherit;}
 @media (min-width: 900px) and (prefers-reduced-motion: reduce){
   .peek,.sheet,.hdr,.mapctl,.zoomctl,.osm,.toast,.side-show,.peek .peek-cap,.peek .peek-list,.sheet .sh-inner,.nsheet{ transition-duration:.01ms !important; transition-delay:0s !important; }
 }
+
+/* =====================================================================
+   v16.6 모바일 (<900px) — 하단 목록 제거 → 전체 화면 지도 + 검색 결과 드롭다운 · 1/3 딤 없는 상세 시트
+   · 데스크톱(>=900px) 규칙은 위 @media 에서만 덮어 쓰므로 여기 규칙은 모바일 전용
+   ===================================================================== */
+@media (max-width: 899.98px){
+  /* 하단 목록(#peek)은 평소 숨김 — 검색어가 있을 때만 헤더 아래 드롭다운 패널로 뜬다 */
+  .peek{display:none;}
+  .peek.m-open{display:flex; flex-direction:column; position:absolute; left:10px; right:10px; top:calc(var(--hdr-b, 106px) + 6px); bottom:auto; height:auto !important; max-height:min(52dvh, 420px); z-index:520; background:var(--card); border:1px solid rgba(17,17,17,.07); border-radius:16px; box-shadow:0 10px 28px rgba(15,23,42,.16), 0 1px 3px rgba(15,23,42,.08); overflow:hidden; transition:none; will-change:auto;}
+  .peek.m-open .peek-cap{height:auto; min-height:0; padding:9px 14px 7px; cursor:default; touch-action:auto;}
+  .peek.m-open .peek-grab, .peek.m-open .peekctl, .peek.m-open .side-hide{display:none !important;}
+  .peek.m-open .cap-t{text-align:left; font-size:12px; font-weight:700; color:var(--label-2);}
+  .peek.m-open .peek-list{flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;}
+  .peek.m-open .empty{background:var(--card);}
+
+  /* 우하단 버튼 스택·출처·토스트는 하단 목록이 없으므로 화면 하단 safe-area 기준 */
+  .mapctl{bottom:calc(14px + env(safe-area-inset-bottom));}
+  .osm{bottom:calc(6px + env(safe-area-inset-bottom));}
+  .app:not(.sheet-open):not(.peek-open) .toast{bottom:calc(24px + env(safe-area-inset-bottom));}
+
+  /* 1/3 상세 시트 + 핸들 드래그 확장(최대 88dvh) · 딤 없음(scrim 은 위에서 이미 투명·pointer-events:none) */
+  .sheet{height:clamp(268px, 34dvh, 310px); transition:transform .26s cubic-bezier(.22,1,.36,1), height .26s cubic-bezier(.22,1,.36,1);}
+  .sheet.expanded{height:min(88dvh, calc(100dvh - 24px));}
+  .sheet.dragging{transition:none;}
+  .sheet .grab{position:sticky; top:0; z-index:6; width:auto; height:16px; margin:0 -16px; border-radius:0; background:var(--sheet-bg); display:flex; align-items:center; justify-content:center; touch-action:none; cursor:grab;}
+  .sheet .grab::after{content:""; display:block; width:36px; height:4px; border-radius:999px; background:var(--fill-2);}
+}
+@media (max-width: 899.98px) and (prefers-reduced-motion: reduce){
+  .sheet{transition-duration:.01ms !important;}
+}
 </style>
 </head>
 <body>
@@ -567,9 +599,10 @@ a{color:inherit;}
 
   <header class="hdr" id="hdr">
     <div class="searchrow">
-      <div class="searchwrap">
+      <div class="searchwrap" id="searchWrap">
         <svg class="glyph" aria-hidden="true"><use href="#glyph-search"></use></svg>
         <input id="q" type="search" placeholder="매장명·주소 검색" autocomplete="off" enterkeyhint="search" aria-label="매장 검색">
+        <button class="qclear" id="qClear" type="button" aria-label="검색어 지우기" title="검색어 지우기">✕</button>
       </div>
       <button class="meBtn" id="meBtn" type="button" aria-label="내 이름 선택" title="내 이름 선택 (찜·가본 곳 이어보기)"><svg class="glyph" aria-hidden="true"><use href="#glyph-user"></use></svg><span id="meBtnTxt">내 이름</span></button>
     </div>
@@ -603,6 +636,8 @@ a{color:inherit;}
   </header>
 
   <div class="mapctl" id="mapctl">
+    <!-- v16.6: 모바일 전용 반경 300m↔500m 원형 토글(🎲 바로 위, 테두리 색이 지도 반경 원 색과 연동) -->
+    <button id="radiusToggle" class="rad r500" type="button" aria-label="반경 300m/500m 전환 (현재 500m)" title="반경 300m/500m 전환 · 현재 500m">500m</button>
     <button id="fabRandom" class="rnd" type="button" aria-label="오늘 점심 랜덤 뽑기" title="오늘 점심 랜덤 뽑기">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
         <rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/>
@@ -630,14 +665,11 @@ a{color:inherit;}
   <section class="peek" id="peek" aria-label="가까운 매장 목록">
     <div class="peek-cap" id="peekCap">
       <div class="peek-grab" aria-hidden="true"><i></i></div>
+      <!-- v16.6: 우측 패널 상단에는 정렬(거리순/별점순)만 — 반경 300m/500m 은 지도 우하단 🎲 위 원형 토글로 통일(중복 0) -->
       <div class="peekctl" id="peekCtl">
         <div class="seg" id="sortSeg" role="group" aria-label="정렬">
           <button class="tbtn" data-sort="dist" type="button" aria-pressed="true">거리순</button>
           <button class="tbtn" data-sort="rating" type="button" aria-pressed="false">별점순</button>
-        </div>
-        <div class="seg" id="radiusSeg" role="group" aria-label="거리 반경">
-          <button class="tbtn" data-dist="300" type="button" aria-pressed="false">300m</button>
-          <button class="tbtn" data-dist="500" type="button" aria-pressed="true">500m</button>
         </div>
       </div>
       <span class="cap-t" id="capText">전체 · 0곳</span>
@@ -649,37 +681,28 @@ a{color:inherit;}
   <!-- 데스크톱(>= 900px) 전용: 우측 목록 패널이 숨겨졌을 때 지도 우상단에 뜨는 목록 열기 버튼 -->
   <button class="side-show" id="btnShowList" type="button" aria-label="목록 보기" title="목록 보기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg><span>목록</span></button>
 
-  <!-- ===== 매장 카드 바텀시트 (핀 탭 → 상세) — v16.3: 중복 정보 제거 · 옅은 1px 선으로 구역 구분 ===== -->
+  <!-- ===== 매장 카드 (v16.6: 대표 이미지 제거 · 중복 정보 0 · 초압축 — [이모지 가게명+찜+닫기] → [상태·거리·카테고리·길찾기] → [영업시간+수정] → 구분선 → 메뉴 → 됨/안 됨/문 닫음 → 별점·후기 → 각주] ===== -->
   <div class="scrim" id="scrim"></div>
   <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="매장 카드">
    <div class="sh-inner">
-    <div class="grab"></div>
-    <div class="sh-hero">
-      <img id="shImg" alt="">
-      <div class="sh-heroinfo">
-        <div class="sh-htags">
-          <span class="sh-herocat" id="shHeroCat">한식</span>
-          <span class="sh-herostar" id="shHeroStar" hidden>★ 4.5 (3)</span>
-        </div>
-        <span class="sh-thumbtag">대표 이미지</span>
-      </div>
-      <button class="sh-back" id="shBack" type="button" aria-label="목록으로 돌아가기">← 목록</button>
-      <button class="sh-close" id="shClose" type="button" aria-label="닫기">✕</button>
-    </div>
+    <div class="grab" id="shGrab" aria-hidden="true"></div>
     <div class="sh-head">
+      <!-- ① 1행: [← 목록(데스크톱)] [이모지] 가게명 + (오른쪽) ♥ 찜 · ✕ 닫기 -->
       <div class="sh-title">
+        <button class="sh-back" id="shBack" type="button" aria-label="목록으로 돌아가기" title="목록으로 돌아가기">←</button>
+        <span class="sh-emoji" id="shEmoji" aria-hidden="true">🍚</span>
         <div class="sh-name" id="shName">-</div>
         <button class="sh-fav" id="shFavBtn" type="button" aria-pressed="false" aria-label="찜하기" title="찜"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.1s-7.1-4.3-7.1-9.9A4.1 4.1 0 0 1 12 7.4a4.1 4.1 0 0 1 7.1 2.8c0 5.6-7.1 9.9-7.1 9.9z"/></svg><span id="shFavTxt">찜</span></button>
+        <button class="sh-close" id="shClose" type="button" aria-label="닫기" title="닫기">✕</button>
       </div>
+      <!-- ② 2행(메타 1줄): 식권 상태 · 약 XXm(N분) · 카테고리 · 길찾기 (영업시간·별점은 여기 중복하지 않음) -->
       <div class="sh-meta" id="shMeta">
-        <span class="mstat b" id="shStTxt">제로페이</span><span class="mdot" aria-hidden="true">·</span><span class="mtxt" id="shMetaTxt">약 57m(1분)</span><span class="mdot" aria-hidden="true">·</span><a class="sh-walk-link" id="shNaver" href="#" target="_blank" rel="noopener" aria-label="네이버 지도로 도보 길찾기">길찾기 ↗</a>
+        <span class="mstat b" id="shStTxt">제로페이</span><span class="mdot" aria-hidden="true">·</span><span class="mtxt" id="shMetaTxt">약 57m(1분)</span><span class="mdot" aria-hidden="true">·</span><span class="mcat" id="shCatTxt">한식</span><span class="mdot" aria-hidden="true">·</span><a class="sh-walk-link" id="shNaver" href="#" target="_blank" rel="noopener" aria-label="네이버 지도로 도보 길찾기">길찾기 ↗</a>
       </div>
-      <!-- v16.3: 영업시간은 아래 영업시간 구역 한 곳에만 표시한다(같은 시간을 메타 줄·배지로 반복하지 않음) -->
-      <!-- v16.4: 상시 되돌리기 바 제거 — 되돌리기는 활성 상태 버튼을 한 번 더 탭했을 때 뜨는 토스트로만 제공 -->
-      <!-- 개인 상태 배지(✓ 가본 곳)만 남긴다 — 영업시간 관련 안내는 아래 영업시간 구역 보조 1줄로 모음 -->
+      <!-- 개인 상태 배지(✓ 가본 곳)만 — 영업시간 안내는 아래 영업시간 구역 보조 1줄로 모음 -->
       <div class="hpills" id="shHoursPills" hidden></div>
     </div>
-    <!-- ② 영업시간 구역 — 지금 쓰는 영업시간(유일한 표시 지점) + 겹치지 않는 운영 정보 보조 1줄 + 주의문 -->
+    <!-- ③ 3행: 영업시간 1줄 + 수정 버튼(우측) — 영업시간이 보이는 유일한 곳 -->
     <div class="sh-when" id="shWhen">
       <div class="sh-hours" id="shHoursRow">
         <span class="sh-hours-k">영업시간</span>
@@ -695,15 +718,22 @@ a{color:inherit;}
       </form>
       <div class="sh-note" id="shHoursNote" hidden></div>
     </div>
-    <!-- ③ 대표 메뉴 — 확인된 메뉴가 없는 매장은 구역·구분선째로 숨긴다 -->
+    <!-- ④ 대표 메뉴 — 확인된 메뉴가 없는 매장은 구역·구분선째로 숨긴다 -->
     <div class="sh-facts" id="shFacts">
       <div class="sh-fact" id="shMenuCard">
         <div class="sh-menu-list" id="shMenu"></div>
         <div class="sh-subnote" id="shMenuNote" hidden></div>
       </div>
     </div>
-    <!-- ④ 별점 · 한 줄 후기(+ 후기 목록) -->
+    <!-- ⑤ 됨 / 안 됨 / 문 닫음 -->
+    <div class="sh-verdict">
+      <button class="vb g" data-v="g" type="button">됨</button>
+      <button class="vb r" data-v="r" type="button">안 됨</button>
+      <button class="vb c" data-v="c" type="button">문 닫음</button>
+    </div>
+    <!-- ⑥ 별점 평균(한 번만) · 내 별점 · 한 줄 후기(+ 후기 목록) -->
     <div class="sh-rate" id="shRate">
+      <div class="sh-avg" id="shAvgTxt" hidden></div>
       <div class="sh-ratebar">
         <div class="stars" id="shStars" role="group" aria-label="내 별점">
           <button class="star" type="button" data-score="1" aria-label="별점 1점" aria-pressed="false">★</button>
@@ -721,12 +751,6 @@ a{color:inherit;}
         <div class="revcount" id="shRevCount" hidden></div>
         <div class="revlist" id="shRevList"></div>
       </div>
-    </div>
-    <!-- ⑤ 됨 / 안 됨 / 문 닫음 -->
-    <div class="sh-verdict">
-      <button class="vb g" data-v="g" type="button">됨</button>
-      <button class="vb r" data-v="r" type="button">안 됨</button>
-      <button class="vb c" data-v="c" type="button">문 닫음</button>
     </div>
     <div class="sh-micro" id="shMicro">2026.12 기준 · 제보로 바뀔 수 있음</div>
    </div>
@@ -755,6 +779,6 @@ a{color:inherit;}
 </div>
 
 <script src="assets/maplibre-gl.js"></script>
-<script src="assets/app.js?v=16.5"></script>
+<script src="assets/app.js?v=16.6"></script>
 </body>
 </html>
