@@ -135,6 +135,8 @@ a{color:inherit;}
 .mapctl button.gps svg{width:22px;height:22px;}
 /* GPS 켜짐: 흰 버튼 유지, 크로스헤어 선만 파란색 */
 .mapctl button.gps.on{background:#FFFFFF;border-color:rgba(0,0,0,.08);color:#2563EB;}
+/* v16.5: 지도 확대·축소 버튼 — 모바일에서는 숨김(데스크톱 규칙은 @media min-width:900px 에서 표시) */
+.zoomctl{display:none;}
 .osm{position:absolute;left:12px;bottom:calc(var(--peek-h) + 5px);z-index:400;font-size:9.5px;font-weight:500;color:var(--label-3);padding:0;letter-spacing:0;pointer-events:none;transition:opacity .15s;}
 .app.sheet-open .hdr,.app.sheet-open .peek,.app.sheet-open .mapctl,.app.sheet-open .osm{opacity:0;pointer-events:none;}
 .app.peek-open .mapctl,.app.peek-open .osm{opacity:0;pointer-events:none;}
@@ -515,6 +517,18 @@ a{color:inherit;}
 
   /* 지도 위 컨트롤·출처·토스트 — 패널이 열린 만큼 왼쪽으로 비켜난다 */
   .mapctl{ bottom:16px; right:calc(var(--side-cur) + 12px); transition:right 320ms cubic-bezier(0.22,1,0.36,1), opacity .15s; }
+  /* v16.5: 지도 확대·축소 — mapctl(🎲·내 위치) 스택 바로 위에 세로 알약(40px 폭 · 38px 버튼 2개 · 1px 옅은 구분선).
+     mapctl 과 같은 흰 바탕·테두리·그림자·색을 쓰고, 패널이 열린 만큼 같은 속도로 왼쪽으로 비켜난다. */
+  .zoomctl{ position:absolute; right:calc(var(--side-cur) + 12px); bottom:calc(16px + 40px + 8px + 40px + 12px); z-index:430;
+    display:flex; flex-direction:column; width:40px; background:#FFFFFF; border:1px solid rgba(0,0,0,.08); border-radius:20px;
+    box-shadow:0 1px 4px rgba(0,0,0,.10); overflow:hidden; transition:right 320ms cubic-bezier(0.22,1,0.36,1), opacity .15s; }
+  .zoomctl button{ appearance:none; -webkit-appearance:none; width:100%; height:38px; padding:0; border:none; border-radius:0; background:transparent;
+    color:#1A1A1A; display:grid; place-items:center; line-height:1; transition:background-color .12s, color .12s, transform .12s; }
+  .zoomctl button + button{ border-top:1px solid rgba(17,17,17,.08); }
+  .zoomctl button svg{ display:block; flex:none; width:18px; height:18px; pointer-events:none; }
+  .zoomctl button:not(:disabled):hover{ background:var(--fill); }
+  .zoomctl button:not(:disabled):active{ transform:scale(.96); }
+  .zoomctl button:disabled{ color:rgba(17,17,17,.24); cursor:default; }
   .osm{ left:12px; bottom:6px; transition:opacity .15s; }
   .app:not(.sheet-open):not(.peek-open) .toast,
   .toast{ bottom:24px; left:calc(50% - var(--side-cur) / 2); transition:opacity .2s, transform .2s, left 320ms cubic-bezier(0.22,1,0.36,1); }
@@ -533,7 +547,7 @@ a{color:inherit;}
 }
 
 @media (min-width: 900px) and (prefers-reduced-motion: reduce){
-  .peek,.sheet,.hdr,.mapctl,.osm,.toast,.side-show,.peek .peek-cap,.peek .peek-list,.sheet .sh-inner,.nsheet{ transition-duration:.01ms !important; transition-delay:0s !important; }
+  .peek,.sheet,.hdr,.mapctl,.zoomctl,.osm,.toast,.side-show,.peek .peek-cap,.peek .peek-list,.sheet .sh-inner,.nsheet{ transition-duration:.01ms !important; transition-delay:0s !important; }
 }
 </style>
 </head>
@@ -605,6 +619,11 @@ a{color:inherit;}
         <path d="M12 2.4v4.2M12 17.4v4.2M2.4 12h4.2M17.4 12h4.2"/>
       </svg>
     </button>
+  </div>
+  <!-- v16.5: 데스크톱 전용 지도 확대·축소 버튼 (모바일 <900px 에서는 CSS로 숨김) -->
+  <div class="zoomctl" id="zoomCtl" role="group" aria-label="지도 확대·축소">
+    <button id="zoomIn" type="button" aria-label="지도 확대" title="지도 확대"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg></button>
+    <button id="zoomOut" type="button" aria-label="지도 축소" title="지도 축소"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5.5 12h13"/></svg></button>
   </div>
   <div class="osm">© OpenMapTiles · © OpenStreetMap · OpenFreeMap</div>
 
@@ -736,6 +755,6 @@ a{color:inherit;}
 </div>
 
 <script src="assets/maplibre-gl.js"></script>
-<script src="assets/app.js"></script>
+<script src="assets/app.js?v=16.5"></script>
 </body>
 </html>

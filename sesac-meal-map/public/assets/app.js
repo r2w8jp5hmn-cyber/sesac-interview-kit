@@ -224,20 +224,24 @@
     setSideClasses(next);
     setMapPadding(true);
   }
+  /* v16.5: 업체 상세 프레이밍 — 새싹 금천↔업체 거리·경로를 한 단계 더 멀리서(주변 블록·도로가 보이게).
+     · 상한 maxZoom 17 → 16.0 (가까운 가게도 너무 확대하지 않는다)
+     · 추가 여백(현재 지도 패딩 = 헤더·우측 패널에 더해): 위 64(배지·선택 말풍선 여유), 아래 64, 좌 96, 우 140(말풍선 폭 + 우하단 버튼 스택 여유)
+     · MapLibre cameraForBounds 는 '현재 지도 패딩 + options.padding' 을 합쳐 계산한다(fitBounds 와 동일).
+       → 먼저 지도 패딩을 desktopPad(헤더·패널)로 맞춘 뒤 그 위에 extra 만 넘기고,
+       easeTo 는 패딩을 다시 넘기지 않아 cameraForBounds 가 계산한 그대로 적용한다. */
+  var DETAIL_MAX_ZOOM = 16.0;
+  var DETAIL_PAD_EXTRA = {top: 64, bottom: 64, left: 96, right: 140};
   function fitDetailDesktop(p){
     if (!map || !isDesktop() || !p) return;
+    setMapPadding(false);                       /* 현재 패딩 = desktopPad(헤더·패널)로 동기화 */
     var o = originLatLng();
     var sw = [Math.min(o[1], p.lon), Math.min(o[0], p.lat)];
     var ne = [Math.max(o[1], p.lon), Math.max(o[0], p.lat)];
-    var want = desktopPad(), cur = map.getPadding();
-    var extra = {
-      top: Math.max(0, want.top - cur.top), bottom: Math.max(0, want.bottom - cur.bottom),
-      left: Math.max(0, want.left - cur.left), right: Math.max(0, want.right - cur.right)
-    };
-    var cam = map.cameraForBounds([sw, ne], {padding: extra, maxZoom: 17});
+    var cam = map.cameraForBounds([sw, ne], {padding: DETAIL_PAD_EXTRA, maxZoom: DETAIL_MAX_ZOOM});
     var dur = prefersReducedMotion() ? 0 : 500;
-    if (cam) map.easeTo({center: cam.center, zoom: cam.zoom, padding: want, duration: dur, easing: SIDE_EASE, essential: true});
-    else map.easeTo({center: [p.lon, p.lat], zoom: Math.max(map.getZoom(), 16), padding: want, duration: dur, easing: SIDE_EASE, essential: true});
+    if (cam) map.easeTo({center: cam.center, zoom: cam.zoom, duration: dur, easing: SIDE_EASE, essential: true});
+    else map.easeTo({center: [(o[1] + p.lon) / 2, (o[0] + p.lat) / 2], zoom: 15.9, duration: dur, easing: SIDE_EASE, essential: true});
   }
   function resetDetail(){
     S.sel = null; S.hot = null;
@@ -360,7 +364,7 @@
       dragRotate: false,
       pitchWithRotate: false,
       touchPitch: false,
-      scrollZoom: false,
+      scrollZoom: true,   /* v16.5: 마우스 휠·트랙패드 핀치(ctrl+wheel) 확대/축소 */
       fadeDuration: 0,
       renderWorldCopies: false,
       localIdeographFontFamily: "'Apple SD Gothic Neo','Pretendard','Noto Sans KR',sans-serif"
@@ -379,8 +383,12 @@
     });
     map.on('moveend', function(){ zoomClass(); schedulePinLayout(); });
     map.on('zoom', function(){ zoomClass(); applyCampusRingScale(); });
-    map.on('zoomend', function(){ zoomClass(); applyCampusRingScale(); schedulePinLayout(); });
+    map.on('zoomend', function(){ zoomClass(); applyCampusRingScale(); schedulePinLayout(); syncZoomButtons(); });
     map.on('dragstart', function(){ cancelRoulette(); });   /* v16: 사용자가 지도를 끌면 진행 중 룰렛 정리 */
+    /* v16.5: 휠·트랙패드 핀치 확대/축소도 지도 조작 — 진행 중 룰렛 정리(핀 위 wheel도 캔버스 컨테이너로 버블링) */
+    var wheelHost = (map.getCanvasContainer && map.getCanvasContainer()) || mapEl;
+    wheelHost.addEventListener('wheel', function(){ cancelRoulette(); }, {passive: true});
+    syncZoomButtons();
     map.on('idle', function(){ window.__mapIdle = true; window.__mapIdleSeq += 1; schedulePinLayout(); });
     map.on('error', function(e){ console.error('map error: ' + (e && e.error ? e.error.message : e)); });
     map.on('load', boot);
@@ -666,15 +674,16 @@
     addPanel('#sheet', 2);
     addPanel('.osm', 1);
     addPanel('#btnShowList', 2);
-    var mc = document.querySelector('#mapctl');
-    if (vis(mc)) {
+    ['#mapctl', '#zoomCtl'].forEach(function(csel){
+      var mc = document.querySelector(csel);
+      if (!vis(mc)) return;
       Array.prototype.forEach.call(mc.querySelectorAll('button'), function(btn){
         if (!vis(btn)) return;
         var r = rectOf(btn);
         labels.push({x1: r.x1 - 2, y1: r.y1 - 2, x2: r.x2 + 2, y2: r.y2 + 2});
         fabs.push({cx: (r.x1 + r.x2) / 2, cy: (r.y1 + r.y2) / 2});
       });
-    }
+    });
     return {W: W, H: H, panels: panels, labels: labels, fabs: fabs};
   }
 
@@ -735,7 +744,7 @@
       var pf = geo.panels[ci];
       if (cp.x > pf.x1 && cp.x < pf.x2 && cp.y > pf.y1 && cp.y < pf.y2) campusVis = false;
     }
-    pinCampus = {vis: campusVis, badge: false, off: null};
+    pinCampus = {vis: campusVis, badge: false, off: null, cp: campusVis ? {x: cp.x, y: cp.y} : null, badgeBox: null};
     if (campusVis) {
       var bw = pinMeasure.badgeW, bh = pinMeasure.badgeH;
       var by = Math.round(cp.y - 15 - bh);
@@ -768,6 +777,7 @@
       }
       var bbx = badgeBoxAt(bx);
       pinCampus.badge = badgeOk;
+      if (badgeOk) pinCampus.badgeBox = bbx;
       if (badgeOk) labelForb.push(bbx);
       labelForb.push({x1: cp.x - 9, y1: cp.y - 9, x2: cp.x + 9, y2: cp.y + 9});
       var tailX = Math.round(Math.max(bx + 12, Math.min(bx + bw - 12, cp.x)) - 5), tailY = by + bh - 5;
@@ -795,6 +805,59 @@
         var acx = Math.max(4 + aw / 2, Math.min(W - 4 - aw / 2, ax));
         var bLeft = Math.round(acx - aw / 2);
         var above = (ay - 14 - ah) >= 2;
+        /* v16.5: 가까운 매장(최대 줌 16)에서는 선택 말풍선이 새싹 금천 배지·기준점과 겹칠 수 있다.
+           배지·기준점을 가리지 않도록 말풍선을 좌우 중 가까운 쪽으로 비켜 놓는다(꼬리는 핀을 계속 가리킨다). */
+        if (pinCampus.badge && pinCampus.badgeBox && pinCampus.cp) {
+          var bb = pinCampus.badgeBox, cc0 = pinCampus.cp;
+          var bTopT = Math.round(ay - 14 - ah);
+          var bubBox = {x1: bLeft, y1: bTopT, x2: bLeft + aw, y2: bTopT + ah};
+          var campusBlock = {x1: Math.min(bb.x1, cc0.x - 12), y1: Math.min(bb.y1, cc0.y - 12), x2: Math.max(bb.x2, cc0.x + 12), y2: Math.max(bb.y2, cc0.y + 12)};
+          if (pinOvl(bubBox, campusBlock, 4)) {
+            var cands = [Math.round(campusBlock.x1 - 8 - aw), Math.round(campusBlock.x2 + 8)];
+            var best = null;
+            for (var cb = 0; cb < cands.length; cb++) {
+              var cx3 = cands[cb];
+              if (cx3 < 4 || cx3 + aw > W - 4) continue;
+              var cbox = {x1: cx3, y1: bTopT, x2: cx3 + aw, y2: bTopT + ah};
+              var bad = false;
+              for (var lf = 0; lf < labelForb.length && !bad; lf++) { if (labelForb[lf] !== bb && pinOvl(cbox, labelForb[lf], 0)) bad = true; }
+              if (bad) continue;
+              var cdist = Math.abs(cx3 - bLeft);
+              if (!best || cdist < best.dist) best = {x: cx3, dist: cdist};
+            }
+            /* 모바일처럼 좌우 여유가 짧은 화면: 말풍선을 가까운 화면 끝으로 붙이고(4px), 그래도 배지와 겹치면
+               배지를 좌우로 최소한만 밀어 둘이 나란히 보이게 한다(배지 꼬리는 계속 새싹 금천 기준점을 가리킨다). */
+            if (!best) { best = {x: (bLeft - 4 <= (W - 4 - aw) - bLeft) ? 4 : (W - 4 - aw), dist: 0}; }
+            bLeft = best.x;
+            var bubBox2 = {x1: bLeft, y1: bTopT, x2: bLeft + aw, y2: bTopT + ah};
+            if (pinOvl(bubBox2, bb, 4)) {
+              var bw2 = bb.x2 - bb.x1 - 2, by2 = bb.y1 + 1, bx0 = bb.x1 + 1;
+              var dbest = null;
+              for (var ds = 2; ds <= 140; ds += 2) {
+                var shifts = [ds, -ds];
+                for (var si = 0; si < shifts.length; si++) {
+                  var nbx = bx0 + shifts[si];
+                  if (nbx < 4 || nbx + bw2 > W - 4) continue;
+                  var nbox = {x1: nbx - 1, y1: by2 - 1, x2: nbx + bw2 + 1, y2: by2 + (bb.y2 - bb.y1 - 2) + 1};
+                  if (pinOvl(nbox, bubBox2, 4)) continue;
+                  var pbad = false;
+                  for (var pj = 0; pj < geo.panels.length && !pbad; pj++) if (pinOvl(nbox, geo.panels[pj], 0)) pbad = true;
+                  if (pbad) continue;
+                  dbest = {bx: nbx, box: nbox}; break;
+                }
+                if (dbest) break;
+              }
+              if (dbest) {
+                var cp0 = pinCampus.cp;
+                bb.x1 = dbest.box.x1; bb.x2 = dbest.box.x2; bb.y1 = dbest.box.y1; bb.y2 = dbest.box.y2;
+                var tX2 = Math.round(Math.max(dbest.bx + 12, Math.min(dbest.bx + bw2 - 12, cp0.x)) - 5);
+                pinCampus.off.badge = [dbest.bx - cp0.x, by2 - cp0.y];
+                pinCampus.off.tail = [tX2 - cp0.x, Math.round(by2 + (bb.y2 - bb.y1 - 2) - 5) - cp0.y];
+                applyCampusPos(cp0);
+              }
+            }
+          }
+        }
         var bTop = above ? Math.round(ay - 14 - ah) : Math.round(ay + 14);
         var tTop = above ? Math.round(ay - 14) : Math.round(ay + 6);
         var tLeft = Math.round(Math.max(bLeft + 12, Math.min(bLeft + aw - 12, ax)) - 6);
@@ -1148,7 +1211,12 @@
     var go = e.target.closest('.rgo');
     var row = e.target.closest('.row');
     if (go) { e.stopPropagation(); focusListed(Number(go.dataset.map), true); return; }
-    if (row) focusListed(Number(row.dataset.id), false);
+    if (!row) return;
+    var id = Number(row.dataset.id);
+    /* v16.5: 데스크톱은 목록 행 1클릭으로 바로 상세 — 지도 이동·경로·거리·상세 패널까지 한 번에.
+       모바일은 기존 v13 2단계(1탭: 지도만 이동 + 토스트, 재탭/토스트/핀 탭: 상세 시트) 그대로. */
+    if (isDesktop()) { openSheet(id); return; }
+    focusListed(id, false);
   });
 
   /* ---------- header controls ---------- */
@@ -1768,9 +1836,13 @@
       // 출발점(내 위치 또는 캠퍼스 점)과 식당 핀이 시트 위 보이는 영역에 둘 다 들어오게 맞춘다
       var sw = [Math.min(o[1], p.lon), Math.min(o[0], p.lat)];
       var ne = [Math.max(o[1], p.lon), Math.max(o[0], p.lat)];
+      /* v16.5: 상세 프레이밍을 한 단계 멀리 — maxZoom 17 → 16.0, 배지·말풍선이 헤더/시트/가장자리에 붙지 않게 여백 확대.
+         fitBounds(cameraForBounds)는 '현재 지도 패딩 + options.padding' 을 합산한다 — 1탭 focus(focusListed)가 남긴
+         패딩이 이중 계산되지 않게 먼저 0으로 초기화한다. */
+      map.setPadding({top: 0, bottom: 0, left: 0, right: 0}, {duration: 0});
       map.fitBounds([sw, ne], {
-        padding: {top: 36, bottom: Math.round(sheetH) + 42, left: 66, right: 92},
-        maxZoom: 17,
+        padding: {top: 72, bottom: Math.round(sheetH) + 60, left: 86, right: 86},
+        maxZoom: DETAIL_MAX_ZOOM,
         duration: 0.5,
         essential: true
       });
@@ -1791,6 +1863,8 @@
     refreshPins();
     renderPeek();
     // 카드를 닫으면 지도도 원래 보던 화면(캠퍼스 또는 내 위치 기준, z16)으로 되돌린다
+    /* v16.5: 상세 fitBounds 가 남긴 모바일 지도 패딩을 0으로 돌린 뒤 원래 뷰로 — 패딩이 남으면 캠퍼스가 위로 밀려 보인다 */
+    if (map) map.setPadding({top: 0, bottom: 0, left: 0, right: 0}, {duration: 0});
     if (had) {
       if (S.gps) flyToGPSPoint(S.gps.lat, S.gps.lon, 16); else centerOnCampus(16);
     }
@@ -2671,7 +2745,7 @@
   }
 
   window.__meal = {
-    version: 'v16.4',
+    version: 'v16.5',
     state: S,
     places: function(){ return PLACES; },
     map: function(){ return map; },
@@ -2685,6 +2759,7 @@
     lateOpenIds: function(){ return PLACES.filter(isLateOpen).map(function(p){ return p.id; }); },
     prevStatusOf: function(p){ return prevStatusOf(p); },
     desktop: function(){ return {desktop: isDesktop(), side: S.side, panelW: panelWidthPx(), padding: map ? map.getPadding() : null}; },
+    zoomInfo: function(){ var zi = $('#zoomIn'), zo = $('#zoomOut'); return {zoom: map ? map.getZoom() : null, min: map ? map.getMinZoom() : null, max: map ? map.getMaxZoom() : null, inDisabled: !!(zi && zi.disabled), outDisabled: !!(zo && zo.disabled), scrollZoom: !!(map && map.scrollZoom && map.scrollZoom.isEnabled())}; },
     dragPanEnabled: function(){ return !!(map && map.dragPan && map.dragPan.isEnabled()); },
     /* v16.1: 랜덤 후보(3.0 미만 제외) 검증용 — 현재 필터·반경 반영, id 목록만 반환 */
     randomCandidates: function(excludeId){ return randomCandidates(excludeId).map(function(p){ return p.id; }); },
@@ -2714,6 +2789,30 @@
     },
     roulette: function(){ return {active: ROU.active, winner: ROU.winner, hops: ROU.hops.slice(), log: ROU.log.slice(), startedAt: ROU.startedAt, endedAt: ROU.endedAt}; }
   };
+
+  /* ---------- v16.5: 데스크톱 지도 확대·축소 버튼 (모바일은 CSS로 숨김) ---------- */
+  function syncZoomButtons(){
+    var zi = $('#zoomIn'), zo = $('#zoomOut');
+    if (!map || !zi || !zo) return;
+    var z = map.getZoom();
+    var inOff = z >= 17.99, outOff = z <= 14.21;
+    zi.disabled = inOff; zo.disabled = outOff;
+    zi.setAttribute('aria-disabled', inOff ? 'true' : 'false');
+    zo.setAttribute('aria-disabled', outOff ? 'true' : 'false');
+  }
+  function zoomStep(delta){
+    if (!map) return;
+    var z = map.getZoom();
+    if (delta > 0 && z >= 17.99) return;
+    if (delta < 0 && z <= 14.21) return;
+    var opts = {duration: prefersReducedMotion() ? 0 : 200};
+    if (delta > 0) map.zoomIn(opts); else map.zoomOut(opts);
+  }
+  (function wireZoomButtons(){
+    var zi = $('#zoomIn'), zo = $('#zoomOut');
+    if (zi) zi.addEventListener('click', function(e){ e.stopPropagation(); cancelRoulette(); zoomStep(1); });
+    if (zo) zo.addEventListener('click', function(e){ e.stopPropagation(); cancelRoulette(); zoomStep(-1); });
+  })();
 
   /* ---------- 데스크톱 분할 패널 컨트롤 ---------- */
   var btnHideListEl = $('#btnHideList'), btnShowListEl = $('#btnShowList'), shBackEl = $('#shBack');
