@@ -648,11 +648,13 @@
     pinRelayoutRaf = requestAnimationFrame(function(){ pinRelayoutRaf = 0; relayoutPins(); });
   }
 
-  /* 지도 위 고정 UI(헤더·목록·상세 시트·FAB·저작권 표기)의 현재 사각형 — 핀·라벨이 가리지 않게 한다 */
+  /* 지도 위 고정 UI(헤더·목록·상세 시트·FAB·저작권 표기)의 현재 사각형 — 핀·라벨이 가리지 않게 한다.
+     v16.12: 패널 사각형에 여유(pad)를 더하지 않는다 — 핀은 '핀 원 중심'이 패널 안에 실제로 들어갈 때만 숨기고,
+     라벨은 패널 경계와 1px만 띄운다(예전엔 핀 박스 36×42 + 2px 여유가 걸치기만 해도 가장자리 핀·라벨이 통째로 사라졌다). */
   function pinChromeRects(){
     var mr = mapEl.getBoundingClientRect();
     var W = mapEl.clientWidth, H = mapEl.clientHeight;
-    var panels = [], labels = [], fabs = [];
+    var panels = [], labels = [], fabs = [], fabRects = [];
     function vis(el){
       if (!el) return false;
       var cs = window.getComputedStyle(el);
@@ -670,11 +672,11 @@
       var r = rectOf(el);
       panels.push({x1: r.x1 - pad, y1: r.y1 - pad, x2: r.x2 + pad, y2: r.y2 + pad});
     }
-    addPanel('.hdr', 2);
-    addPanel('#peek', 2);
-    addPanel('#sheet', 2);
-    addPanel('.osm', 1);
-    addPanel('#btnShowList', 2);
+    addPanel('.hdr', 0);
+    addPanel('#peek', 0);
+    addPanel('#sheet', 0);
+    addPanel('.osm', 0);
+    addPanel('#btnShowList', 0);
     ['#mapctl', '#zoomCtl'].forEach(function(csel){
       var mc = document.querySelector(csel);
       if (!vis(mc)) return;
@@ -683,9 +685,51 @@
         var r = rectOf(btn);
         labels.push({x1: r.x1 - 2, y1: r.y1 - 2, x2: r.x2 + 2, y2: r.y2 + 2});
         fabs.push({cx: (r.x1 + r.x2) / 2, cy: (r.y1 + r.y2) / 2});
+        fabRects.push({x1: r.x1, y1: r.y1, x2: r.x2, y2: r.y2});
       });
     });
-    return {W: W, H: H, panels: panels, labels: labels, fabs: fabs};
+    return {W: W, H: H, panels: panels, labels: labels, fabs: fabs, fabRects: fabRects};
+  }
+
+  /* v16.12: 같은 좌표(같은 건물)를 쓰는 가게 핀은 한 픽셀에 그대로 겹쳐 서로 가려진다
+     (기본 노출 78곳 중 33곳이 10개 좌표에 겹침 — 독산지식산업센터 한 곳에 12곳).
+     겹친 무리만 좁은 원형으로 펼쳐 모든 가게에 제 핀·라벨 자리를 준다. */
+  function spreadOffsetsFor(list){
+    var n = list.length, out = [], i;
+    if (n < 2) { for (i = 0; i < n; i++) out.push([0, 0]); return out; }
+    /* n=2: 좌우 16px / n≥3: 한 바퀴 둘레가 핀 폭(약 26px)을 담도록 r = 13/sin(π/n), 18~46px.
+       전체 뷰(줌 14.2~15)처럼 지도가 작게 보일 땐 펼침도 줄여 다른 핀을 덮지 않게 한다 */
+    var zs = map ? Math.max(0.35, Math.min(1, 0.35 + (map.getZoom() - 14.2) * 0.32)) : 1;
+    var r = n === 2 ? 16 * zs : Math.min(46, Math.max(18, 13 / Math.sin(Math.PI / n))) * zs;
+    for (i = 0; i < n; i++) {
+      if (n === 2) { out.push([i === 0 ? -Math.round(r) : Math.round(r), 0]); continue; }
+      var ang = -Math.PI / 2 + i * 2 * Math.PI / n;
+      out.push([Math.round(r * Math.cos(ang)), Math.round(r * Math.sin(ang))]);
+    }
+    return out;
+  }
+  function pinSpreadOffsets(){
+    var groups = {};
+    pinItems.forEach(function(it){
+      var k = it.p.lat.toFixed(6) + ',' + it.p.lon.toFixed(6);
+      (groups[k] = groups[k] || []).push(it);
+    });
+    Object.keys(groups).forEach(function(k){
+      var g = groups[k], offs = spreadOffsetsFor(g);
+      for (var i = 0; i < g.length; i++) { g[i].ox = offs[i][0]; g[i].oy = offs[i][1]; }
+    });
+  }
+  /* 한 가게의 펼침 오프셋 [ox, oy] — pinSpreadOffsets 와 같은 규칙·같은 순서(pass 목록 순)로 계산 */
+  function pinSpreadOffsetOf(p){
+    if (!p) return [0, 0];
+    var key = p.lat.toFixed(6) + ',' + p.lon.toFixed(6), g = [];
+    for (var i = 0; i < PLACES.length; i++) {
+      var q = PLACES[i];
+      if (pass(q) && q.lat.toFixed(6) + ',' + q.lon.toFixed(6) === key) g.push(q);
+    }
+    var idx = g.indexOf(p);
+    if (idx < 0) return [0, 0];
+    return spreadOffsetsFor(g)[idx];
   }
 
   function applyCampusPos(cp){
@@ -711,24 +755,30 @@
     var labelForb = geo.panels.concat(geo.labels);
     var pinForb = geo.panels;
 
-    /* ----- 1) 핀 표시 판정: 핀은 유지(겹침으로 숨기지 않음). 화면 밖·고정 UI 뒤·FAB 뒤만 숨김 ----- */
+    pinSpreadOffsets();     /* v16.12: 같은 좌표 무리 펼침 오프셋 */
+
+    /* ----- 1) 핀 표시 판정: 핀은 유지(겹침으로 숨기지 않음).
+       v16.12: 화면 밖이거나 '핀 원(32px) 중심'이 고정 UI(헤더·패널·FAB 버튼) 안에 실제로 들어간 경우에만 숨김.
+       핀 몸통이 UI 경계에 살짝 걸친 정도(가장자리·헤더 바로 아래)는 그대로 보여준다. ----- */
     var visPins = [];
     pinItems.forEach(function(it){
       var pt = map.project([it.p.lon, it.p.lat]);
-      it.x = pt.x; it.y = pt.y;
+      it.x = pt.x + (it.ox || 0); it.y = pt.y + (it.oy || 0);
       var show = false;
       if (it.x >= 4 && it.x <= W - 4 && it.y >= 4 && it.y <= H - 4) {
         show = true;
-        it.pinBox = it.active ? {x1: it.x - 9, y1: it.y - 9, x2: it.x + 9, y2: it.y + 9}
-                              : {x1: it.x - 18, y1: it.y - 40, x2: it.x + 18, y2: it.y + 2};
-        for (var pi = 0; pi < pinForb.length && show; pi++) if (pinOvl(it.pinBox, pinForb[pi], 2)) show = false;
-        if (show && !it.active) {
-          for (var fi = 0; fi < geo.fabs.length; fi++) {
-            var fb = geo.fabs[fi];
-            if (Math.hypot(it.x - fb.cx, (it.y - 23) - fb.cy) < 32) { show = false; break; }
-          }
+        var pcx = it.x, pcy = it.active ? it.y : it.y - 22;
+        for (var pi = 0; pi < pinForb.length && show; pi++) {
+          var pf = pinForb[pi];
+          if (pcx > pf.x1 && pcx < pf.x2 && pcy > pf.y1 && pcy < pf.y2) show = false;
+        }
+        for (var fi = 0; fi < geo.fabRects.length && show; fi++) {
+          var fr = geo.fabRects[fi];
+          if (pcx > fr.x1 - 2 && pcx < fr.x2 + 2 && pcy > fr.y1 - 2 && pcy < fr.y2 + 2) show = false;
         }
       }
+      it.pinBox = it.active ? {x1: it.x - 9, y1: it.y - 9, x2: it.x + 9, y2: it.y + 9}
+                            : {x1: it.x - 16, y1: it.y - 38, x2: it.x + 16, y2: it.y + 2};
       it.pinShown = show;
       it.lbShown = false;
       it.el.style.display = show ? '' : 'none';
@@ -893,17 +943,14 @@
       return a.id - b.id;
     });
     function pinLabelCands(it){
-      /* 기본 자리: 핀 바로 아래 중앙. 그 자리가 막혔을 때만 주변 대체 자리(아래 ±dx → 위 → 좌/우)를 차례로 시도한다. */
-      var w = it.w, h = it.h, x = it.x, y = it.y, out = [];
-      out.push([x - w / 2, y + 4]);
-      var dxb = [10, -10, 20, -20, 28, -28];
-      for (var i = 0; i < dxb.length; i++) out.push([x - w / 2 + dxb[i], y + 4]);
-      out.push([x - w / 2, y - 40 - h - 1]);
-      var dxa = [12, -12, 24, -24];
-      for (var j = 0; j < dxa.length; j++) out.push([x - w / 2 + dxa[j], y - 40 - h - 1]);
-      var sideY = y - 22 - h / 2;
-      out.push([x + 21, sideY], [x - 21 - w, sideY]);
-      out.push([x + 21, sideY - 13], [x + 21, sideY + 13], [x - 21 - w, sideY - 13], [x - 21 - w, sideY + 13]);
+      /* v16.12: 기본 자리(핀 바로 아래 중앙) → 아래 좌우 ±8~48px → 핀 위 → 핀 좌/우(세로 중앙·±12·±22)까지
+         촘촘히 시도해 밀집 구역에서도 이름이 최대한 살아나게 한다. */
+      var w = it.w, h = it.h, x = it.x, y = it.y, out = [], i;
+      var dx = [0, 8, -8, 16, -16, 24, -24, 32, -32, 40, -40, 48, -48];
+      for (i = 0; i < dx.length; i++) out.push([x - w / 2 + dx[i], y + 4]);
+      for (i = 0; i < dx.length - 2; i++) out.push([x - w / 2 + dx[i], y - 40 - h - 1]);
+      var sy = [y - 22 - h / 2, y - 22 - h / 2 - 12, y - 22 - h / 2 + 12, y - 22 - h / 2 - 22, y - 22 - h / 2 + 22];
+      for (i = 0; i < sy.length; i++) { out.push([x + 18, sy[i]]); out.push([x - 18 - w, sy[i]]); }
       return out;
     }
     var shown = [];
@@ -917,7 +964,8 @@
         ok = lb.x1 >= 1 && lb.x2 <= W - 1 && lb.y1 >= 1 && lb.y2 <= H - 1;
         if (ok) { for (var li = 0; li < labelForb.length; li++) if (pinOvl(lb, labelForb[li], 1)) { ok = false; break; } }
         if (ok) { for (var vi = 0; vi < visPins.length; vi++) { var o = visPins[vi]; if (o === it) continue; if (pinOvl(lb, o.pinBox, 0)) { ok = false; break; } } }
-        if (ok) { for (var pj = 0; pj < placed.length; pj++) if (pinOvl(lb, placed[pj], 2)) { ok = false; break; } }
+        /* v16.12: 라벨끼리 여유 2px → 0 — 라벨 박스 자체에 패딩(2·3px)이 있어 글자 간격은 4~6px 유지된다 */
+        if (ok) { for (var pj = 0; pj < placed.length; pj++) if (pinOvl(lb, placed[pj], 0)) { ok = false; break; } }
         if (ok) { chosen = lb; placed.push(lb); }
       }
       if (ok && chosen) {
@@ -930,6 +978,15 @@
         it.lbShown = false; it.lb.style.display = 'none';
       }
     }
+    /* v16.12: 선택한 가게가 펼쳐진 무리(같은 좌표)에 있으면 점선 경로 끝도 핀 자리(오프셋 반영)로 맞춘다 */
+    if (activeIt && activeIt.pinShown && (activeIt.ox || activeIt.oy) && S.sel === activeIt.id && window.__mealRoute && map.getSource('route')) {
+      var rll = map.unproject([activeIt.x, activeIt.y]);
+      if (Math.abs(rll.lat - activeIt.p.lat) > 1e-9 || Math.abs(rll.lng - activeIt.p.lon) > 1e-9) {
+        var ro = originLatLng(), rblue = !!S.gps;
+        window.__mealRoute.dest = [rll.lat, rll.lng];
+        setRouteData([[ro[1], ro[0]], [rll.lng, rll.lat]], rblue ? '#2563EB' : '#111111');
+      }
+    }
     pinInfo = {pins: visPins.length, labels: shown.length, shown: shown, active: pinActiveId(), badge: pinCampus.badge};
     window.__mealPinInfo = pinInfo;
   }
@@ -940,8 +997,8 @@
     pinItems.forEach(function(it){
       if (!it.pinShown) return;
       var pt = map.project([it.p.lon, it.p.lat]);
-      it.x = pt.x; it.y = pt.y;
-      it.el.style.transform = 'translate3d(' + Math.round(pt.x) + 'px,' + Math.round(pt.y) + 'px,0)';
+      it.x = pt.x + (it.ox || 0); it.y = pt.y + (it.oy || 0);
+      it.el.style.transform = 'translate3d(' + Math.round(it.x) + 'px,' + Math.round(it.y) + 'px,0)';
     });
     if (pinCampus.vis) applyCampusPos(map.project([CAMPUS.lon, CAMPUS.lat]));
   }
@@ -954,7 +1011,9 @@
     hotEl.className = 'hotring ' + p.status + (win ? ' win' : '');
     hotEl.style.width = '0'; hotEl.style.height = '0'; hotEl.style.overflow = 'visible';
     hotEl.innerHTML = (win ? '<span class="wp p1"></span><span class="wp p2"></span>' : '') + '<span class="hg"></span><span class="hp"></span>';
-    hotMarkerObj = new maplibregl.Marker({element: hotEl, anchor: 'center'}).setLngLat([p.lon, p.lat]).addTo(map);
+    /* v16.12: 같은 좌표 무리에서 펼쳐진 핀 자리에 링이 오도록 오프셋 반영 */
+    var hso = pinSpreadOffsetOf(p);
+    hotMarkerObj = new maplibregl.Marker({element: hotEl, anchor: 'center', offset: [hso[0], hso[1]]}).setLngLat([p.lon, p.lat]).addTo(map);
     hotRingId = p.id;
   }
   function hideHotRing(){
@@ -2987,7 +3046,7 @@
   }
 
   window.__meal = {
-    version: 'v16.11',
+    version: 'v16.12',
     state: S,
     places: function(){ return PLACES; },
     map: function(){ return map; },
