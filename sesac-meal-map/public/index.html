@@ -298,7 +298,7 @@ a{color:inherit;}
 .sheet.open{transform:translateY(0);}
 .grab{width:36px;height:4px;border-radius:999px;background:var(--fill-2);margin:8px auto 2px;}
 
-/* v16.8 1행(모바일): [이모지] 가게명 + ♥ + ✕ / 2행(보조 메타): 식권 상태 · 카테고리 · 길찾기 ↗ — 상태·카테고리·길찾기가 ♥·✕ 버튼에 붙지 않도록 별도 줄로 내렸다(가게명만 말줄임) */
+/* v16.8 1행(모바일): [이모지] 가게명 + ♥ + ✕ / 2행(보조 메타): 식권 상태 · 카테고리 · 길찾기 ↗ — 상태·카테고리·길찾기가 ♥·✕ 버튼에 붙지 않도록 별도 줄로 내렸다(가게명만 말줄임). v16.9: 모바일 2행은 상태·카테고리(왼쪽) / 길찾기 ↗(오른쪽 끝)로 나누고 줄 간격을 8px로 넓힌다(아래 max-width:899.98px) */
 /* 데스크톱은 아래 @media(min-width:900px)에서 대표 이미지 히어로 + [←] 1행 + [상태 · 길찾기] 2행으로 바꾼다. 거리(약 XXm·도보 N분)는 상세에서 표시하지 않는다(지도 말풍선·목록에 이미 있음) */
 .sh-head{padding:2px 0 5px;}
 .sh-when{padding:6px 0 7px;border-top:1px solid var(--sh-line);}
@@ -602,10 +602,18 @@ a{color:inherit;}
   .app:not(.sheet-open):not(.peek-open) .toast{bottom:calc(24px + env(safe-area-inset-bottom));}
 
   /* 1/3 수준(37dvh, 최대 40% 이내) 초압축 상세 시트 + 핸들 드래그 확장(최대 88dvh) · 딤 없음 */
-  .sheet{height:clamp(296px, 37dvh, 344px); transition:transform .26s cubic-bezier(.22,1,.36,1), height .26s cubic-bezier(.22,1,.36,1);}
-  /* v16.8: 모바일 1행(이름+♥✕)과 2행(보조 메타) 분리로 늘어난 높이를 상쇄 — 312px 기본 시트 안에 별점·한 줄 후기·등록 버튼이 스크롤 없이 보이도록 구역 패딩을 4px씩 줄임 */
-  .sheet .sh-head{padding:0 0 3px;}
-  .sheet .sh-when{padding:4px 0 5px;}
+  /* v16.9: 헤더 여백(+18px)을 시트 높이(37dvh+14, 최소 306)로 일부 보전 — 390×844(326px)에서 별점 있는 매장(연화루)까지 별점·한 줄 후기·등록이 스크롤 없이 보이고, 390×729 사파리 하단 바(306px)에서도 유지 */
+  .sheet{height:clamp(306px, calc(37dvh + 14px), 354px); transition:transform .26s cubic-bezier(.22,1,.36,1), height .26s cubic-bezier(.22,1,.36,1);}
+  /* v16.9: 모바일 상세 헤더 3줄 정돈 — 1행(가게명+♥✕) ↔ 2행(제로페이 · 한식 | 길찾기 ↗) ↔ 3행(영업시간 | 수정) 사이를 8px씩 띄운다.
+     2행의 길찾기는 오른쪽 끝(수정과 같은 축)에 붙이고 카테고리 뒤 점은 숨긴다. 수정 버튼은 숨은 '수정됨' 칸을 건너뛰고 마지막 칸에 고정한다 */
+  .sheet .sh-head{padding:0 0 8px;}
+  .sheet .sh-title{row-gap:8px;}
+  .sheet .sh-tags{font-size:12.5px; gap:5px;}
+  .sheet .sh-tags .mdot:not(.catdot){display:none;}
+  .sheet .sh-walk-link{margin:-6px 0 -6px auto; padding:6px 0; font-size:12.5px;}
+  .sheet .sh-when{padding:8px 0 8px;}
+  .sheet .sh-hours-b{grid-column:4;}
+  .sheet .hpills{margin-top:8px;}
   .sheet .sh-facts{padding:5px 0;}
   .sheet .sh-verdict{padding:4px 0;}
   .sheet .sh-rate{padding:4px 0 6px;}
@@ -718,7 +726,7 @@ a{color:inherit;}
   <!-- 데스크톱(>= 900px) 전용: 우측 목록 패널이 숨겨졌을 때 지도 우상단에 뜨는 목록 열기 버튼 -->
   <button class="side-show" id="btnShowList" type="button" aria-label="목록 보기" title="목록 보기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg><span>목록</span></button>
 
-  <!-- ===== 매장 카드 (v16.8: 모바일 초압축 5행 — [이모지 가게명+♥+✕ / 아래 보조 메타 상태·카테고리·길찾기] → [영업시간+수정] → [대표 메뉴] → [됨/안 됨/문 닫음] → [별점 평균·내 별점·한 줄 후기] / 데스크톱은 대표 이미지 히어로 복원) ===== -->
+  <!-- ===== 매장 카드 (v16.9: 모바일 초압축 5행 — [이모지 가게명+♥+✕ / 보조 메타 상태·카테고리 | 길찾기↗ 오른쪽 끝] → [영업시간+수정] → [대표 메뉴] → [됨/안 됨/문 닫음] → [별점 평균·내 별점·한 줄 후기] / 데스크톱은 대표 이미지 히어로 복원) ===== -->
   <div class="scrim" id="scrim"></div>
   <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="매장 카드">
    <div class="sh-inner">
@@ -735,7 +743,7 @@ a{color:inherit;}
       </div>
     </div>
     <div class="sh-head">
-      <!-- ① 1행: [← 목록(데스크톱)] [이모지] 가게명 + ♥ + ✕ / 2행(보조 메타): 식권 상태 · 카테고리 · 길찾기 ↗ (거리·도보 시간은 상세에서 표시하지 않음) -->
+      <!-- ① 1행: [← 목록(데스크톱)] [이모지] 가게명 + ♥ + ✕ / 2행(보조 메타): 식권 상태 · 카테고리 · 길찾기 ↗ — 모바일 v16.9는 상태·카테고리 왼쪽 / 길찾기 오른쪽 끝 (거리·도보 시간은 상세에서 표시하지 않음) -->
       <div class="sh-title">
         <button class="sh-back" id="shBack" type="button" aria-label="목록으로 돌아가기" title="목록으로 돌아가기">←</button>
         <span class="sh-emoji" id="shEmoji" aria-hidden="true">🍚</span>
@@ -826,6 +834,6 @@ a{color:inherit;}
 </div>
 
 <script src="assets/maplibre-gl.js"></script>
-<script src="assets/app.js?v=16.8"></script>
+<script src="assets/app.js?v=16.9"></script>
 </body>
 </html>
