@@ -289,6 +289,11 @@ a{color:inherit;}
 .maplink:active{opacity:.5;}
 .maplink .glyph{width:14px;height:14px;}
 .empty{padding:28px 10px;text-align:center;color:var(--label-2);font-size:14px;line-height:1.6;background:var(--card);}
+/* v16.13: 검색어가 대표 메뉴명에 매칭될 때 목록·모바일 검색 드롭다운 행에 보여 주는 보조 1줄 */
+.mmatch{display:flex;align-items:baseline;gap:5px;margin-top:2px;font-size:11.5px;font-weight:500;line-height:1.45;letter-spacing:-0.01em;color:var(--label-2);min-width:0;white-space:nowrap;overflow:hidden;}
+.mmatch .mmk{flex:none;font-size:10.5px;font-weight:700;color:var(--label-3);}
+.mmatch .mmn{min-width:0;overflow:hidden;text-overflow:ellipsis;}
+.mmatch .mmn-p{flex:none;color:var(--label-3);font-variant-numeric:tabular-nums;}
 
 /* ===== bottom sheet (v16.7: 모바일 초압축 5행 · 데스크톱은 대표 이미지 히어로 복원) ===== */
 /* v16.6: 상세 시트 딤(scrim) 제거 — 지도를 어둡게 덮지 않고 지도·경로가 선명하게 보인다(지도 빈 곳 탭 → 닫기). */
@@ -365,6 +370,12 @@ a{color:inherit;}
 .sh-menu-list .mnm{font-size:14px;font-weight:700;letter-spacing:-0.02em;color:var(--label);line-height:1.35;max-width:100%;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
 .sh-menu-list .mpr{font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-0.01em;color:var(--label-2);line-height:1.4;white-space:nowrap;}
 .sh-menu-list .unreg{font-size:13.5px;font-weight:500;color:var(--label-3);letter-spacing:-0.01em;}
+/* v16.13: 대표 메뉴 헤더 [대표 메뉴 (수정됨)] + 영업시간 연필과 같은 단색 SVG 펜아이콘 */
+.sh-menu-head{display:flex;align-items:center;gap:4px;min-width:0;margin:0 0 2px;}
+.sh-menu-k{flex:none;font-size:12px;font-weight:600;line-height:1.35;letter-spacing:-0.01em;color:var(--label-2);white-space:nowrap;}
+.sh-menu-tag{flex:none;font-size:10.5px;font-weight:700;line-height:1.45;letter-spacing:-0.01em;color:rgb(var(--c-g-ink));background:rgb(var(--c-g-bg));padding:1px 6px;border-radius:999px;white-space:nowrap;}
+.sh-menu-b{flex:none;width:28px;height:28px;margin:-6px 0 -6px -2px;padding:0;border-radius:999px;background:transparent;color:var(--label-3);display:grid;place-items:center;text-decoration:none;}
+.sh-menu-b:active{background:var(--fill);opacity:1;}
 
 /* 별점 + 한 줄 후기 — 한 줄 (v16.7: 모바일 기본 시트 높이 안에서 별점·후기 입력이 보이도록 패딩 압축, 평균 별점은 이 구역 한 곳에만) */
 .sh-rate{padding:6px 0 8px;border-top:1px solid var(--sh-line);}
@@ -439,6 +450,22 @@ a{color:inherit;}
 .ns-empty{padding:22px 10px;text-align:center;font-size:13px;color:var(--label-2);line-height:1.6;}
 .ns-clear{appearance:none;-webkit-appearance:none;flex:none;margin-top:8px;height:42px;border:none;border-radius:10px;background:var(--fill);color:var(--label-2);font-size:13.5px;font-weight:700;letter-spacing:-0.01em;}
 .ns-clear:active{filter:brightness(.96);}
+/* v16.13: 대표 메뉴 수정 시트/모달 — [메뉴명][가격(선택)][✕] 최대 6줄 + 추가 · 취소/저장 */
+.menu-sh .ns-sub{margin-bottom:2px;}
+.menu-rows{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;margin-top:8px;display:flex;flex-direction:column;gap:6px;padding:2px;}
+.menu-row{display:flex;align-items:center;gap:6px;flex:none;}
+.menu-row .menu-name{flex:1.6;min-width:0;height:40px;background:var(--fill);}
+.menu-row .menu-price{flex:1;min-width:0;height:40px;background:var(--fill);font-variant-numeric:tabular-nums;}
+.menu-del{appearance:none;-webkit-appearance:none;flex:none;width:32px;height:32px;padding:0;border:none;border-radius:999px;background:var(--fill);color:var(--label-2);font-size:12px;font-weight:700;line-height:1;display:grid;place-items:center;}
+.menu-del:active{opacity:.7;}
+.menu-add{appearance:none;-webkit-appearance:none;flex:none;margin-top:8px;height:38px;border:none;border-radius:10px;background:var(--fill);color:var(--label);font-size:13px;font-weight:700;letter-spacing:-0.01em;}
+.menu-add:active{filter:brightness(.97);}
+.menu-add:disabled{opacity:.45;}
+.menu-actions{flex:none;display:flex;gap:8px;margin-top:8px;}
+.menu-actions .ns-clear{flex:1;margin-top:0;height:42px;}
+.menu-save{appearance:none;-webkit-appearance:none;flex:1.4;height:42px;border:none;border-radius:10px;background:var(--cta);color:var(--cta-fg);font-size:13.5px;font-weight:700;letter-spacing:-0.01em;}
+.menu-save:active{opacity:.85;}
+.menu-save:disabled{opacity:.45;}
 
 /* ===== boot overlay (실데이터 /api/load 로딩·실패) ===== */
 .boot{position:absolute;inset:0;z-index:1200;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:28px;text-align:center;font-size:14px;line-height:1.6;color:var(--label-2);}
@@ -558,6 +585,10 @@ a{color:inherit;}
   .sheet .sh-hours-b:active{ background:var(--fill); opacity:1; }
   .sheet .sh-edit-txt{ display:none; }
   .sheet .sh-edit-ico{ display:block; width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+  /* v16.13: 대표 메뉴 헤더 + 펜아이콘(영업시간 연필과 같은 28×28 · --label-3) */
+  .sheet .sh-menu-head{ margin:0 0 3px; }
+  .sheet .sh-menu-b{ margin:-6px 0 -6px -2px; width:28px; height:28px; }
+  .sheet .sh-menu-b:hover{ background:var(--fill); color:var(--label-2); }
   .sheet .sh-walk-m{ display:inline-flex; align-items:center; flex:none; margin:-6px 0 -6px auto; padding:6px 0; font-size:13px; font-weight:600; color:#2b3038; letter-spacing:-0.02em; text-decoration:none; white-space:nowrap; }
   .sheet .sh-walk-m:hover{ opacity:.65; }
   .sheet .sh-walk-m:active{ opacity:.5; }
@@ -643,8 +674,8 @@ a{color:inherit;}
   /* v16.10: 모바일 헤더를 2줄로 압축·정돈 — 1행 [🍚 가게명 + (상태 · 카테고리)] … [♥][✕] / 구분선 / 2행 [영업시간 값 + 연필 아이콘] … [길찾기 ↗].
      구분선↔글자 세로 패딩 8~10px · 밑줄·메뉴 세로 장식줄 제거 · 중복 평균 별점(.sh-avg)·기본 각주 숨김. 시트 높이 clamp(316px, 37dvh+4, 344px)로 390×844(316px)·390×729(316px) 스크롤 없이 별점·한 줄 후기·등록 노출.
      타이포·색은 3단계: 가게명 18px 진한 먹색 / 본문(영업시간·메뉴명·버튼·길찾기) 13px 중간~진한 회색(#2b3038) / 보조(상태·카테고리·가격·라벨) 12px 차분한 회색(상태만 은은한 상태색) */
-  .sheet{height:clamp(316px, calc(37dvh + 4px), 344px); transition:transform .26s cubic-bezier(.22,1,.36,1), height .26s cubic-bezier(.22,1,.36,1);}
-  .sheet .sh-head{padding:0 0 10px;}
+  .sheet{height:clamp(316px, calc(37dvh + 4px), 344px); padding-bottom:calc(8px + env(safe-area-inset-bottom)); transition:transform .26s cubic-bezier(.22,1,.36,1), height .26s cubic-bezier(.22,1,.36,1);}
+  .sheet .sh-head{padding:0 0 8px;}
   .sheet .sh-title{display:flex; align-items:center; gap:8px; min-width:0;}
   .sheet .sh-emoji{flex:none;}
   .sheet .sh-name{flex:0 1 auto; min-width:0;}
@@ -653,7 +684,7 @@ a{color:inherit;}
   .sheet .sh-tags .mdot:not(.catdot){display:none;}
   .sheet .sh-tags .sh-walk-link{display:none;}
   .sheet .sh-fav{margin-left:auto;}
-  .sheet .sh-when{padding:10px 0 10px;}
+  .sheet .sh-when{padding:8px 0 8px;}
   .sheet .sh-hours{display:flex; align-items:center; gap:6px; min-width:0;}
   .sheet .sh-hours-k{flex:none; font-size:12px; font-weight:500; color:var(--label-3); display:none;}
   .sheet .sh-hours.is-none .sh-hours-k{display:inline;}   /* v16.10: 영업시간이 있을 땐 시간만, 미등록일 때만 '영업시간 미등록' */
@@ -664,24 +695,29 @@ a{color:inherit;}
   .sheet .sh-hours-b:active{background:var(--fill); opacity:1;}
   .sheet .sh-edit-txt{display:none;}
   .sheet .sh-edit-ico{display:block; width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round;}
+  /* v16.13: 대표 메뉴 헤더 + 펜아이콘 — 기본 시트 높이(316px) 안에서 별점·후기 입력까지 유지하도록 마진 압축 */
+  .sheet .sh-menu-head{margin:0;}
+  .sheet .sh-menu-b{margin:-7px 0 -7px -2px; width:28px; height:28px;}
   .sheet .sh-walk-m{display:inline-flex; align-items:center; flex:none; margin:-6px 0 -6px auto; padding:6px 0; font-size:13px; font-weight:600; color:#2b3038; letter-spacing:-0.02em; text-decoration:none; white-space:nowrap;}
   .sheet .sh-walk-m:active{opacity:.5;}
   .sheet .hpills{margin-top:8px;}
-  .sheet .sh-facts{padding:8px 0;}
+  .sheet .sh-facts{padding:5px 0;}
+  /* v16.13: 메뉴가 4~6개거나 긴 이름이어도 기본 시트(316px) 높이를 지키도록 메뉴 목록은 박스 안에서만 스크롤 */
+  .sheet .sh-menu-list{row-gap:6px; max-height:80px; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch;}
   .sheet .sh-menu-list .mrow:nth-child(even)::before{display:none;}
   .sheet .sh-menu-list .mnm{font-size:13px; font-weight:600; color:#2b3038;}
   .sheet .sh-menu-list .mpr{font-size:12px; font-weight:600; color:var(--label-2);}
   .sheet .sh-menu-list .unreg{font-size:13px;}
   .sheet .sh-subnote{font-size:12px;}
   .sheet .sh-hours-aux{font-size:12px; font-weight:500;}
-  .sheet .sh-verdict{padding:8px 0;}
+  .sheet .sh-verdict{padding:6px 0;}
   /* v16.10: 됨/안 됨/문 닫음 — 선택 안 된 버튼은 투명 배경 + 옅은 1px 테두리, 선택된 1개만 포인트 컬러 채움 */
   .sheet .vb{font-size:13px; background:transparent; color:#2b3038; box-shadow:inset 0 0 0 1px rgba(17,17,17,.10);}
   .sheet .vb.on{box-shadow:none; font-weight:700;}
   .sheet .vb.g.on{background:rgb(var(--c-g-bg)); color:rgb(var(--c-g-ink));}
   .sheet .vb.r.on{background:rgb(var(--c-r-bg)); color:rgb(var(--c-r-ink));}
   .sheet .vb.c.on{background:var(--cta-soft); color:var(--cta-soft-fg);}
-  .sheet .sh-rate{padding:8px 0 10px;}
+  .sheet .sh-rate{padding:6px 0 8px;}
   .sheet .sh-avg{display:none !important;}
   /* v16.10: 각주는 기본 시트에서 숨기고 시트를 위로 펼쳤을 때(expanded)만 보인다 */
   .sheet .sh-micro{display:none;}
@@ -714,7 +750,7 @@ a{color:inherit;}
     <div class="searchrow">
       <div class="searchwrap" id="searchWrap">
         <svg class="glyph" aria-hidden="true"><use href="#glyph-search"></use></svg>
-        <input id="q" type="search" placeholder="매장명·주소 검색" autocomplete="off" enterkeyhint="search" aria-label="매장 검색">
+        <input id="q" type="search" placeholder="매장명·메뉴·주소 검색" autocomplete="off" enterkeyhint="search" aria-label="매장명·메뉴·주소 검색">
         <button class="qclear" id="qClear" type="button" aria-label="검색어 지우기" title="검색어 지우기">✕</button>
       </div>
       <button class="meBtn" id="meBtn" type="button" aria-label="내 이름 선택" title="내 이름 선택 (찜·가본 곳 이어보기)"><svg class="glyph" aria-hidden="true"><use href="#glyph-user"></use></svg><span id="meBtnTxt">내 이름</span></button>
@@ -842,9 +878,14 @@ a{color:inherit;}
       </form>
       <div class="sh-note" id="shHoursNote" hidden></div>
     </div>
-    <!-- ④ 대표 메뉴 — 확인된 메뉴가 없는 매장은 구역·구분선째로 숨긴다 -->
+    <!-- ④ 대표 메뉴 — 확인된 메뉴가 없어도 헤더(대표 메뉴 + 연필)와 '미등록'을 남겨 누구나 추가·수정할 수 있다 (v16.13) -->
     <div class="sh-facts" id="shFacts">
       <div class="sh-fact" id="shMenuCard">
+        <div class="sh-menu-head">
+          <span class="sh-menu-k">대표 메뉴</span>
+          <span class="sh-menu-tag" id="shMenuTag" hidden>수정됨</span>
+          <button class="sh-hours-b sh-menu-b" id="shMenuEditBtn" type="button" aria-label="대표 메뉴 수정" title="대표 메뉴 수정"><svg class="sh-edit-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20h4l10.6-10.6a2.2 2.2 0 0 0-3.1-3.1L5 16.9V20z"/><path d="M13.4 7.4l3.1 3.1"/></svg></button>
+        </div>
         <div class="sh-menu-list" id="shMenu"></div>
         <div class="sh-subnote" id="shMenuNote" hidden></div>
       </div>
@@ -898,11 +939,28 @@ a{color:inherit;}
     <button class="ns-clear" id="nameClear" type="button">선택 안 함 (해제)</button>
   </section>
 
+  <!-- ===== v16.13: 대표 메뉴 수정 시트/모달 (최대 6개 · 메뉴명 + 가격(선택)) ===== -->
+  <div class="nscrim" id="menuScrim"></div>
+  <section class="nsheet menu-sh" id="menuSheet" role="dialog" aria-modal="true" aria-label="대표 메뉴 수정" aria-hidden="true">
+    <div class="grab"></div>
+    <div class="ns-head">
+      <div class="ns-title">대표 메뉴 수정</div>
+      <button class="ns-close" id="menuClose" type="button" aria-label="닫기">✕</button>
+    </div>
+    <p class="ns-sub">메뉴명과 가격(선택)을 입력하세요 · 최대 6개 · 모두 비워 저장하면 기본 정보로 되돌려요.</p>
+    <div class="menu-rows" id="menuRows"></div>
+    <button class="menu-add" id="menuAdd" type="button">+ 메뉴 추가</button>
+    <div class="menu-actions">
+      <button class="ns-clear" id="menuCancel" type="button">취소</button>
+      <button class="menu-save" id="menuSave" type="button">저장</button>
+    </div>
+  </section>
+
   <div class="toast" id="toast"></div>
   <div class="boot" id="boot"><b>매장 정보를 불러오는 중…</b><span id="bootMsg">새싹 금천캠퍼스 반경 500m</span></div>
 </div>
 
 <script src="assets/maplibre-gl.js"></script>
-<script src="assets/app.js?v=16.12"></script>
+<script src="assets/app.js?v=16.13"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 'use strict';
 const db = require('../../lib/db');
 
-/** POST /api/merchant/edit { merchant_id, nickname, address?, custom_map_url?, hours? } — 주소/네이버 지도 링크/영업시간 수정 */
+/** POST /api/merchant/edit { merchant_id, nickname, address?, custom_map_url?, hours?, menu? } — 주소/네이버 지도 링크/영업시간/대표 메뉴 수정 */
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') return db.err(res, 'POST 요청만 받아요.', 405);
   const d = db.payload(req);
@@ -19,6 +19,13 @@ module.exports = async function handler(req, res) {
   // 영업시간(선택) — 빈 문자열이면 사용자 수정값을 지우고 기본(정적) 정보로 되돌린다
   let newHours;
   if ('hours' in d) newHours = db.cleanText(d.hours, db.MAX_HOURS);
+  // v16.13: 대표 메뉴(선택) — [[메뉴명, 가격|null], ...] 최대 6개. 빈 목록이면 수정값을 지우고 기본(정적) 메뉴로 되돌린다
+  let newMenu;
+  if ('menu' in d) {
+    const cm = db.cleanMenu(d.menu);
+    if (cm.error) return db.err(res, cm.error);
+    newMenu = cm.list;
+  }
 
   try {
     await db.ensureReady();
@@ -55,14 +62,27 @@ module.exports = async function handler(req, res) {
       hoursAt = finalHours ? db.nowIso() : '';
     }
 
+    /* v16.13: 대표 메뉴 — 바뀐 경우에만 저장. 빈 목록이면 수정값을 지우고 기본(정적) 메뉴로 되돌린다 */
+    let finalMenuJson = row.menu_json || '';
+    let menuBy = row.menu_by || '';
+    let menuAt = row.menu_at || '';
+    if (newMenu !== undefined) {
+      const nextJson = newMenu.length ? JSON.stringify(newMenu) : '';
+      if (nextJson !== finalMenuJson) {
+        finalMenuJson = nextJson;
+        menuBy = finalMenuJson ? nickname : '';
+        menuAt = finalMenuJson ? db.nowIso() : '';
+      }
+    }
+
     const out = await db.withWrite(async function (client) {
       if (!(await db.merchantExists(client, mid))) return { error: '매장을 찾을 수 없어요.', code: 404 };
       await client.query(
         'UPDATE merchants SET address=$1, distance_m=$2, custom_map_url=$3, edited_by=$4, edited_at=$5, latitude=$6, longitude=$7,' +
-        ' hours=$8, hours_by=$9, hours_at=$10 WHERE id=$11',
-        [newAddress, newDist, finalMap, nickname, db.nowIso(), newLat, newLon, finalHours, hoursBy, hoursAt, mid]
+        ' hours=$8, hours_by=$9, hours_at=$10, menu_json=$11, menu_by=$12, menu_at=$13 WHERE id=$14',
+        [newAddress, newDist, finalMap, nickname, db.nowIso(), newLat, newLon, finalHours, hoursBy, hoursAt, finalMenuJson, menuBy, menuAt, mid]
       );
-      const outObj = { ok: true, hours: finalHours };
+      const outObj = { ok: true, hours: finalHours, menu: finalMenuJson ? db.parseMenuJson(finalMenuJson) : [] };
       await db.attachLoad(client, outObj);
       return outObj;
     });

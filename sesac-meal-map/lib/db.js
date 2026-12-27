@@ -30,6 +30,10 @@ const MAX_NAME = 40;
 const MAX_ADDR = 80;
 const MAX_MEMO = 80;
 const MAX_HOURS = 60;
+/* v16.13: 대표 메뉴 수정 — 메뉴명 30자 · 가격 0~1,000,000원(정수, 0/빈값=가격 없음) · 최대 6개 */
+const MAX_MENU_ITEMS = 6;
+const MAX_MENU_NAME = 30;
+const MAX_MENU_PRICE = 1000000;
 
 /* v15: 새싹 금천 동기 명단(가나다순) — 좌석표 39명.
    마니또 앱(manitto-ping.vercel.app)은 이름+개인 PIN 로그인 뒤에만 명단이 보여 공개 목록을 읽지 못했다.
@@ -61,12 +65,19 @@ CREATE TABLE IF NOT EXISTS merchants(
   longitude DOUBLE PRECISION,
   hours TEXT NOT NULL DEFAULT '',
   hours_by TEXT NOT NULL DEFAULT '',
-  hours_at TEXT NOT NULL DEFAULT ''
+  hours_at TEXT NOT NULL DEFAULT '',
+  menu_json TEXT NOT NULL DEFAULT '',
+  menu_by TEXT NOT NULL DEFAULT '',
+  menu_at TEXT NOT NULL DEFAULT ''
 );
 -- 기존 테이블(이미 만들어진 DB)에도 영업시간 컬럼을 가산한다(하위 호환 · 기본값 '')
 ALTER TABLE merchants ADD COLUMN IF NOT EXISTS hours TEXT NOT NULL DEFAULT '';
 ALTER TABLE merchants ADD COLUMN IF NOT EXISTS hours_by TEXT NOT NULL DEFAULT '';
 ALTER TABLE merchants ADD COLUMN IF NOT EXISTS hours_at TEXT NOT NULL DEFAULT '';
+-- v16.13: 대표 메뉴 수정값(JSON 배열 [[메뉴명, 가격|null], ...]) · 수정한 사람 · 수정 시각
+ALTER TABLE merchants ADD COLUMN IF NOT EXISTS menu_json TEXT NOT NULL DEFAULT '';
+ALTER TABLE merchants ADD COLUMN IF NOT EXISTS menu_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE merchants ADD COLUMN IF NOT EXISTS menu_at TEXT NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS logs(
   id BIGSERIAL PRIMARY KEY,
   merchant_id INTEGER NOT NULL,
@@ -243,7 +254,7 @@ async function currentVersion(client) {
 /** 전체 스냅샷. Flask build_load /api/load 와 같은 JSON + v(버전) */
 async function buildLoad(client) {
   const rows = (await client.query(
-    'SELECT id,name,address,cat,distance_m,base_status,phone,memo,custom_map_url,latitude,longitude,hours,hours_by,hours_at FROM merchants' +
+    'SELECT id,name,address,cat,distance_m,base_status,phone,memo,custom_map_url,latitude,longitude,hours,hours_by,hours_at,menu_json,menu_by,menu_at FROM merchants' +
     ' ORDER BY (distance_m IS NULL), distance_m, id'
   )).rows;
 
@@ -298,8 +309,13 @@ async function buildLoad(client) {
     if (logs[mid]) d.lg = logs[mid];
     if (r.memo) d.memo = r.memo;
     if (r.custom_map_url) d.mu = r.custom_map_url;
-    /* 영업시간(Dyn 가산 키) — hr=사용자가 수정한 영업시간, hb=수정한 사람, ha=수정 시각. 없으면 기존 정적 정보(real_info_25) 사용 */
+    /* 영업시간(Dyn 가산 키) — hr=사용자가 수정한 영업시간, hb=수정한 사람, ha=수정 시각. 없으면 기존 정적 정보(real_info) 사용 */
     if (r.hours) { d.hr = r.hours; if (r.hours_by) d.hb = r.hours_by; if (r.hours_at) d.ha = r.hours_at; }
+    /* v16.13: 대표 메뉴(Dyn 가산 키) — mn=사용자가 수정한 메뉴 [[메뉴명, 가격|null]], mb=수정한 사람, ma=수정 시각. 없으면 정적 real_info 메뉴 사용 */
+    if (r.menu_json) {
+      const mn = parseMenuJson(r.menu_json);
+      if (mn && mn.length) { d.mn = mn; if (r.menu_by) d.mb = r.menu_by; if (r.menu_at) d.ma = r.menu_at; }
+    }
     if (Object.keys(d).length) dyn[String(mid)] = d;
   }
   const v = await currentVersion(client);
@@ -368,7 +384,7 @@ async function readThumbs(uk) {
 /** 수정 화면용 현재 매장 행 */
 async function getMerchantForEdit(mid) {
   const r = await getPool().query(
-    'SELECT id,address,distance_m,custom_map_url,latitude,longitude,hours,hours_by,hours_at FROM merchants WHERE id=$1',
+    'SELECT id,address,distance_m,custom_map_url,latitude,longitude,hours,hours_by,hours_at,menu_json,menu_by,menu_at FROM merchants WHERE id=$1',
     [mid]
   );
   return r.rows[0] || null;
@@ -417,6 +433,67 @@ function parseMid(v) {
   const n = Number(v);
   if (!Number.isInteger(n) || n <= 0 || n > 2147483647) return null;
   return n;
+}
+
+/** DB에 저장된 menu_json([[메뉴명, 가격|null], ...]) 파싱 — 깨졌거나 비면 null */
+function parseMenuJson(txt) {
+  if (!txt) return null;
+  let v = txt;
+  if (typeof v === 'string') {
+    try { v = JSON.parse(v); } catch (_) { return null; }
+  }
+  if (!Array.isArray(v)) return null;
+  const out = [];
+  for (const it of v) {
+    if (!Array.isArray(it) || !it.length) continue;
+    const name = cleanText(it[0], MAX_MENU_NAME);
+    if (!name) continue;
+    let price = null;
+    if (it[1] !== null && it[1] !== undefined && it[1] !== '' && isFinite(Number(it[1])) && Number(it[1]) > 0) {
+      price = Math.round(Number(it[1]));
+      if (price > MAX_MENU_PRICE) price = MAX_MENU_PRICE;
+    }
+    out.push([name, price]);
+    if (out.length >= MAX_MENU_ITEMS) break;
+  }
+  return out;
+}
+
+/**
+ * 대표 메뉴 입력 정규화 — [[메뉴명, 가격|null], ...] (최대 6개).
+ * 빈 줄(이름·가격 모두 빈값)은 건너뛰고, 가격은 숫자만 받아 정수로 바꾼다(빈값·0 → null).
+ * 반환: { list } 또는 { error }
+ */
+function cleanMenu(v) {
+  if (v === null || v === undefined) return { list: [] };
+  if (!Array.isArray(v)) return { error: '대표 메뉴 형식이 올바르지 않아요.' };
+  if (v.length > MAX_MENU_ITEMS) return { error: '대표 메뉴는 최대 ' + MAX_MENU_ITEMS + '개까지 저장할 수 있어요.' };
+  const list = [];
+  for (const it of v) {
+    let rawName, rawPrice;
+    if (Array.isArray(it)) { rawName = it[0]; rawPrice = it[1]; }
+    else if (it && typeof it === 'object') {
+      rawName = it.name !== undefined ? it.name : it.n;
+      rawPrice = it.price !== undefined ? it.price : it.p;
+    } else return { error: '대표 메뉴 형식이 올바르지 않아요.' };
+    const name = cleanText(rawName, MAX_MENU_NAME);
+    const priceStr = (rawPrice === null || rawPrice === undefined) ? '' : String(rawPrice).replace(/\s+/g, '');
+    if (!name) {
+      if (!priceStr) continue;                       /* 편집기에서 비워 둔 빈 줄 */
+      return { error: '메뉴 이름을 입력해 주세요.' };
+    }
+    let price = null;
+    if (priceStr) {
+      const digits = priceStr.replace(/[,\uC6D0]/g, '');
+      if (!/^[0-9]{1,8}$/.test(digits)) return { error: '가격은 숫자로 입력해 주세요. (최대 1,000,000원)' };
+      price = Number(digits);
+      if (!Number.isInteger(price) || price < 0 || price > MAX_MENU_PRICE) return { error: '가격은 0~1,000,000원 사이 숫자로 입력해 주세요.' };
+      if (price === 0) price = null;
+    }
+    list.push([name, price]);
+  }
+  if (list.length > MAX_MENU_ITEMS) return { error: '대표 메뉴는 최대 ' + MAX_MENU_ITEMS + '개까지 저장할 수 있어요.' };
+  return { list: list };
 }
 
 function normalizeMapUrl(raw) {
@@ -958,6 +1035,7 @@ async function applyDeviceLink(client, name, uk) {
 module.exports = {
   CAMPUS, CATS, STATUS_CHARS, ROSTER, rosterName, readProfile, setFavorite, applyDeviceLink,
   MAX_NICK, MAX_NOTE, MAX_REVIEW, MAX_NAME, MAX_ADDR, MAX_MEMO, MAX_HOURS,
+  MAX_MENU_ITEMS, MAX_MENU_NAME, MAX_MENU_PRICE, parseMenuJson, cleanMenu,
   EVENT_NAMES, MAX_EVENTS_BATCH, EVENT_LABELS,
   ensureReady, readLoad, withWrite, attachLoad, buildLoad, bumpVersion, merchantExists, readThumbs, getMerchantForEdit,
   cleanText, userKey, clientKey, payload, parseMid, normalizeMapUrl, geocodeInfo, nowIso,
