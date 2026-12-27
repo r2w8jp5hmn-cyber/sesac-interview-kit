@@ -44,13 +44,7 @@
   var REAL_INFO = null;                  /* assets/real_info_25.json — 실 DB merchant_id 키, 정적 조회 맵 */
   var gpsMarkerObj = null, gpsEl = null, hotEl = null, hotMarkerObj = null, hotRingId = null;
   var map = null, booted = false, lastZoomBucket = null, dataSeq = 0;
-  /* v16.6: 모바일 상세를 열기 직전 카메라(닫을 때 캠퍼스로 튀지 않게 복귀/유지 판단) */
-  var detailCam = null;
-  /* v16.6: 사용자가 상세가 열린 동안 지도를 손으로 움직였는지(드래그·핀치·휠·더블탭) 기록 */
-  function markUserGesture(){
-    if (isDesktop()) return;
-    if (S.sel != null && detailCam && appEl.classList.contains('sheet-open')) detailCam.moved = true;
-  }
+  /* v16.7: 상세를 여닫아도 지도 카메라(center/zoom)를 절대 움직이지 않는다 — v16.6 의 detailCam·fitBounds 제거 */
 
   var S = {
     /* v16.2: excluded = 제외 카테고리(기본 카페·주점) — 지도·목록·랜덤·카운트 모두에서 제외.
@@ -232,25 +226,8 @@
     setSideClasses(next);
     setMapPadding(true);
   }
-  /* v16.5: 업체 상세 프레이밍 — 새싹 금천↔업체 거리·경로를 한 단계 더 멀리서(주변 블록·도로가 보이게).
-     · 상한 maxZoom 17 → 16.0 (가까운 가게도 너무 확대하지 않는다)
-     · 추가 여백(현재 지도 패딩 = 헤더·우측 패널에 더해): 위 64(배지·선택 말풍선 여유), 아래 64, 좌 96, 우 140(말풍선 폭 + 우하단 버튼 스택 여유)
-     · MapLibre cameraForBounds 는 '현재 지도 패딩 + options.padding' 을 합쳐 계산한다(fitBounds 와 동일).
-       → 먼저 지도 패딩을 desktopPad(헤더·패널)로 맞춘 뒤 그 위에 extra 만 넘기고,
-       easeTo 는 패딩을 다시 넘기지 않아 cameraForBounds 가 계산한 그대로 적용한다. */
-  var DETAIL_MAX_ZOOM = 16.0;
-  var DETAIL_PAD_EXTRA = {top: 64, bottom: 64, left: 96, right: 140};
-  function fitDetailDesktop(p){
-    if (!map || !isDesktop() || !p) return;
-    setMapPadding(false);                       /* 현재 패딩 = desktopPad(헤더·패널)로 동기화 */
-    var o = originLatLng();
-    var sw = [Math.min(o[1], p.lon), Math.min(o[0], p.lat)];
-    var ne = [Math.max(o[1], p.lon), Math.max(o[0], p.lat)];
-    var cam = map.cameraForBounds([sw, ne], {padding: DETAIL_PAD_EXTRA, maxZoom: DETAIL_MAX_ZOOM});
-    var dur = prefersReducedMotion() ? 0 : 500;
-    if (cam) map.easeTo({center: cam.center, zoom: cam.zoom, duration: dur, easing: SIDE_EASE, essential: true});
-    else map.easeTo({center: [(o[1] + p.lon) / 2, (o[0] + p.lat) / 2], zoom: 15.9, duration: dur, easing: SIDE_EASE, essential: true});
-  }
+  /* v16.7: 상세 프레이밍 제거 — 상세를 열어도 지도 확대·fitBounds·이동을 하지 않는다(사용자가 직접 확대/축소하며 본다).
+     v16.5~16.6 의 fitDetailDesktop(DETAIL_MAX_ZOOM/DETAIL_PAD_EXTRA)은 삭제. */
   function resetDetail(){
     S.sel = null; S.hot = null;
     hideHotRing(); hideToast(); clearRoute(); resetCompose();
@@ -281,17 +258,15 @@
       $('#scrim').classList.remove('open');
       appEl.classList.remove('sheet-open', 'peek-open');
       S.peek = false;
-      detailCam = null;
       setSideClasses(inDetail ? 'detail' : 'list');
       setMapPadding(false);
-      if (inDetail) fitDetailDesktop(BYID.get(S.sel));
+      if (inDetail) { var dp = BYID.get(S.sel); if (dp) renderSheet(dp); schedulePinLayout(); }
       else centerOnCampus(16);
       syncSearchPanel();
     } else {
       appEl.classList.remove('side-open', 'side-detail', 'side-hidden');
       S.side = 'list';
       map.setPadding({top: 0, bottom: 0, left: 0, right: 0}, {duration: 0});
-      detailCam = null;
       if (S.sel != null) {
         var p = BYID.get(S.sel);
         if (p) {
@@ -397,17 +372,22 @@
     map.on('moveend', function(){ zoomClass(); schedulePinLayout(); });
     map.on('zoom', function(){ zoomClass(); applyCampusRingScale(); });
     map.on('zoomend', function(){ zoomClass(); applyCampusRingScale(); schedulePinLayout(); syncZoomButtons(); });
-    map.on('dragstart', function(){ cancelRoulette(); markUserGesture(); });   /* v16: 사용자가 지도를 끌면 진행 중 룰렛 정리 / v16.6: 상세 닫기 시 카메라 유지 판단 */
-    map.on('dblclick', function(){ markUserGesture(); });
+    map.on('dragstart', function(){ cancelRoulette(); });   /* v16: 사용자가 지도를 끌면 진행 중 룰렛 정리 */
     /* v16.5: 휠·트랙패드 핀치 확대/축소도 지도 조작 — 진행 중 룰렛 정리(핀 위 wheel도 캔버스 컨테이너로 버블링) */
     var wheelHost = (map.getCanvasContainer && map.getCanvasContainer()) || mapEl;
-    wheelHost.addEventListener('wheel', function(){ cancelRoulette(); markUserGesture(); }, {passive: true});
-    /* v16.6: 모바일 상세가 열려 있을 때 지도 빈 곳 탭 → 시트 닫기(핀 탭은 핀 핸들러가 stopPropagation → 다른 가게 상세로 전환·딤 없음) */
+    wheelHost.addEventListener('wheel', function(){ cancelRoulette(); }, {passive: true});
+    /* v16.7: 지도 빈 곳 클릭 → 선택 해제(모바일: 상세 시트 닫기 + 말풍선·경로 해제 / 데스크톱: 상세 패널을 목록으로 되돌리고 말풍선·경로 해제).
+       핀·라벨·말풍선 클릭은 onPinLayerClick 이 stopPropagation 하므로 여기로 오지 않는다. */
     map.on('click', function(){
-      if (isDesktop()) return;
       if (Date.now() - pinMultiTouchEndAt < 400) return;
+      if (isDesktop()) {
+        if (S.sel != null) { backToListDesktop(); return; }
+        if (S.hot != null) { clearHot(); clearRoute(); hideToast(); }
+        return;
+      }
       if (appEl.classList.contains('sheet-open')) { closeSheet(); return; }
       if (S.f.qRaw && S.searchOpen !== false) dismissMobileSearch();
+      if (S.hot != null) { clearHot(); clearRoute(); hideToast(); }
     });
     syncZoomButtons();
     map.on('idle', function(){ window.__mapIdle = true; window.__mapIdleSeq += 1; schedulePinLayout(); });
@@ -1086,7 +1066,7 @@
       '<div class="msub rmeta">' +
         '<span class="mmeta">' + meta + '</span>' +
         (rate ? '<span class="mrate">' + esc(rate) + '</span>' : '') +
-        '<button class="maplink rgo" data-map="' + p.id + '" type="button" aria-label="' + esc(p.name) + ' 지도에서 보기">' +
+        '<button class="maplink rgo" data-map="' + p.id + '" type="button" aria-label="' + esc(p.name) + ' 네이버 지도로 길찾기(새 창)" title="네이버 지도로 길찾기">' +
           '<svg class="glyph" aria-hidden="true"><use href="#glyph-map-pin"></use></svg>지도' +
         '</button>' +
       '</div>' +
@@ -1254,12 +1234,23 @@
   $('#peekList').addEventListener('click', function(e){
     var go = e.target.closest('.rgo');
     var row = e.target.closest('.row');
-    /* v16.6: 행 안 '지도' 버튼도 행 클릭과 동일하게 1클릭 즉시 상세(지도 이동·경로·거리·상세) — 두 번 누르게 되지 않도록 */
-    if (go) { e.stopPropagation(); dismissMobileSearch(); openSheet(Number(go.dataset.map)); return; }
+    /* v16.7: '📍 지도' 버튼 = 길찾기 ↗ 와 같은 네이버 지도 링크(naverUrl)를 새 탭으로 연다.
+       내부 지도 이동·상세 패널 열기를 하지 않고 목록 그대로 유지. */
+    if (go) {
+      e.stopPropagation();
+      e.preventDefault();
+      var gp = BYID.get(Number(go.dataset.map));
+      if (gp) {
+        var url = naverUrl(gp);
+        var win = window.open(url, '_blank', 'noopener,noreferrer');
+        if (win) { try { win.opener = null; } catch (err) {} }
+      }
+      return;
+    }
     if (!row) return;
     var id = Number(row.dataset.id);
-    /* v16.6: 데스크톱(목록)·모바일(검색 결과 드롭다운) 모두 행 1클릭/1탭 → 즉시 상세(지도 이동·경로·거리·상세).
-       모바일은 검색 결과 목록을 닫고(검색창 포커스 해제) 바로 상세 시트를 띄운다. */
+    /* v16.7: 행 클릭 → 상세 패널/시트 열기 + 점선 경로(drawRoute) + 검정 말풍선.
+       지도 카메라(center/zoom)는 절대 움직이지 않는다(현재 화면 그대로) */
     dismissMobileSearch();
     openSheet(id);
   });
@@ -1521,6 +1512,90 @@
     return true;
   }
 
+  /* =====================================================================
+     v16.7: 점심 기준 영업시간 보조 정보 정리(화면 표시용 파싱/필터만 · DB 원본 값은 건드리지 않음)
+     · 브레이크타임·라스트오더: 점심시간(11:30~13:30)에 겹치는 것만 표시 — 14:00 이후 시작·저녁 브레이크/라스트오더는 적지 않는다
+     · 휴무: 토·일·공휴일·주말만 해당하면 적지 않고, 주중(월~금) 휴무만 표시
+     ===================================================================== */
+  var LUNCH_WIN_START = 11 * 60 + 30, LUNCH_WIN_END = 13 * 60 + 30;
+  function clockTokens(str){
+    var out = [], re = /(\d{1,2})\s*[:시]\s*(\d{1,2})?/g, m, s = String(str || '');
+    while ((m = re.exec(s)) !== null) {
+      var hh = Number(m[1]), mm = (m[2] != null && m[2] !== '') ? Number(m[2]) : 0;
+      if (!(hh >= 0 && hh <= 24 && mm >= 0 && mm <= 59)) continue;
+      out.push({idx: m.index, end: re.lastIndex, min: hh * 60 + mm});
+    }
+    return out;
+  }
+  /* 점심시간(11:30~13:30)과 겹치는 시각·시간대가 하나라도 있으면 true. 시각을 못 읽는 문구는 그대로 둔다(true) */
+  function overlapsLunch(str){
+    var s = String(str || '');
+    if (!s.trim()) return false;
+    var toks = clockTokens(s);
+    if (!toks.length) return true;
+    for (var i = 0; i < toks.length; i++) {
+      var a = toks[i];
+      if (i + 1 < toks.length) {
+        var between = s.slice(a.end, toks[i + 1].idx);
+        if (/[~∼〜\-–—]|부터|to/i.test(between)) {
+          var b = toks[i + 1];
+          var lo = Math.min(a.min, b.min), hi = Math.max(a.min, b.min);
+          if (lo < LUNCH_WIN_END && hi > LUNCH_WIN_START) return true;
+          i += 1;
+          continue;
+        }
+      }
+      if (a.min >= LUNCH_WIN_START && a.min <= LUNCH_WIN_END) return true;
+    }
+    return false;
+  }
+  /* 휴무 표시용: 주말(토·일·공휴일·주말)만이면 빈 문자열(숨김). 주중(월~금)이 하나라도 있으면 그대로 표시 */
+  function weekdayClosedText(closed){
+    var s = String(closed || '').trim();
+    if (!s) return '';
+    var t = s.replace(/평일|영업일|매일/g, '');
+    var hasWeekday = /[월화수목금]/.test(t);
+    var hasWeekend = /[토일]|주말|공휴일/.test(t);
+    if (hasWeekend && !hasWeekday) return '';
+    return s;
+  }
+  /* v16.7 추가: 새싹 금천은 평일만 운영 — 표시용 영업시간에서 주말(토·일·공휴일) 표기는 빼고 평일 영업시간만 남긴다.
+     · '월~금 10:00~22:40 · 토·일 14:10~22:00' → '월~금 10:00~22:40'
+     · '월~토 10:00~21:00' → '월~금 10:00~21:00' · '수~일 11:30~21:00' → '수~금 11:30~21:00'
+     · '월~토 11:30~21:30 (토 11:30~21:00)' → '월~금 11:30~21:30'
+     · 매일/24시간/연중무휴처럼 주말만 따로 적은 게 아닌 문구는 그대로 둔다. 원본 DB·정적 데이터는 수정하지 않는다 */
+  function weekdayHoursText(hoursStr){
+    if (hoursStr == null) return '';
+    var s = String(hoursStr).replace(/\s+/g, ' ').trim();
+    if (!s) return '';
+    /* 괄호 안이 주말만 말하면(예: (토 11:30~21:00)) 통째로 뺀다 */
+    s = s.replace(/[(\[（【]([^)\]）】]*)[)\]）】]/g, function(m, inner){
+      var it = String(inner).replace(/매일|평일|영업일|익일/g, '');
+      return (/[토일]|주말|공휴일/.test(it) && !/[월화수목금]/.test(it)) ? ' ' : m;
+    });
+    /* '월·수·금'처럼 요일을 가운뎃점으로 이은 요일 목록의 · 는 구분자로 쓰지 않도록 임시 보호 */
+    s = s.replace(/([월화수목금토일])\s*·\s*(?=[월화수목금토일])/g, '$1\u0001');
+    var parts = s.split(/\s*·\s*/);
+    var out = [];
+    parts.forEach(function(part){
+      var p = part.replace(/\u0001/g, '·').trim();
+      if (!p) return;
+      var tt = p.replace(/평일|매일|영업일|익일/g, '');
+      var hasWeekday = /[월화수목금]/.test(tt);
+      var hasWeekend = /[토일]|주말|공휴일/.test(tt);
+      if (hasWeekend && !hasWeekday) return;                 /* 주말만 해당하는 조각은 숨김 */
+      if (hasWeekend && hasWeekday) {
+        /* 주중~주말 범위(월~토·화~일 등)는 주말 끝을 금요일로 줄인다 */
+        p = p.replace(/([월화수목금])\s*[~∼〜\-–—]\s*(?:토요일|일요일|토|일|주말|공휴일)/g, '$1~금');
+        /* 남은 주말 토큰(예: '월·토')은 떼어낸다 */
+        p = p.replace(/\s*[·,]\s*(?:토요일|일요일|토|일|주말|공휴일)(?=\s|$)/g, '');
+      }
+      p = p.replace(/\s+/g, ' ').trim();
+      if (p) out.push(p);
+    });
+    return out.join(' · ');
+  }
+
   /* v16.3: 경고문(warn)이 영업시간 텍스트와 같은 시각만 말하면 중복으로 본다.
      예) '주말 14:10 오픈 · 주말 점심 없음' + '토·일 14:10~22:00' → 영업시간 줄이 이미 말하므로 숨김 */
   function warnDuplicatesHours(warn, hours){
@@ -1585,9 +1660,10 @@
     var ht = hrs.text || '';
     var aux = [];
     if (info && !hrs.edited) {
-      if (info.closed && ht.indexOf(info.closed + ' 휴무') < 0 && ht.indexOf(info.closed + '휴무') < 0) aux.push(info.closed + ' 휴무');
-      if (info.breakTime && ht.indexOf(info.breakTime) < 0) aux.push('브레이크 ' + info.breakTime);
-      if (info.lastOrder && ht.indexOf(info.lastOrder) < 0) aux.push('라스트오더 ' + info.lastOrder);
+      var closedTxt = weekdayClosedText(info.closed);
+      if (closedTxt && ht.indexOf(closedTxt + ' 휴무') < 0 && ht.indexOf(closedTxt + '휴무') < 0) aux.push(closedTxt + ' 휴무');
+      if (info.breakTime && ht.indexOf(info.breakTime) < 0 && overlapsLunch(info.breakTime)) aux.push('브레이크 ' + info.breakTime);
+      if (info.lastOrder && ht.indexOf(info.lastOrder) < 0 && overlapsLunch(info.lastOrder)) aux.push('라스트오더 ' + info.lastOrder);
     }
     if (isLateOpen(p)) aux.push('점심 불가');
     if (info && !hrs.edited && info.warn && !warnDuplicatesHours(info.warn, ht)) aux.push(info.warn);
@@ -1597,9 +1673,11 @@
     var visit = isVisitedId(p.id);
     pillsEl.innerHTML = visit ? '<span class="hpill visit">✓ 가본 곳</span>' : '';
     pillsEl.hidden = !visit;
-    /* 영업시간 줄 — 영업시간이 보이는 유일한 곳(없으면 미등록) + 수정 버튼 */
-    hrsValEl.textContent = hrs.text || '미등록';
-    hrsValEl.classList.toggle('none', !hrs.text);
+    /* 영업시간 줄 — 영업시간이 보이는 유일한 곳(없으면 미등록) + 수정 버튼.
+       v16.7: 표시는 평일 영업시간만(weekdayHoursText) — 주말 표기·주말 전용 조각은 뺌 */
+    var displayHt = weekdayHoursText(hrs.text);
+    hrsValEl.textContent = displayHt || (hrs.text ? '평일 영업 없음' : '미등록');
+    hrsValEl.classList.toggle('none', !displayHt);
     hrsTagEl.hidden = !hrs.edited;
     hrsTagEl.title = hrs.edited ? ((p.hb ? p.hb + ' · ' : '') + (p.ha ? shortDateTime(p.ha) : '') + ' 수정').trim() : '';
     hrsFormEl.hidden = !S.hoursEditing;
@@ -1650,8 +1728,20 @@
   $('#shHoursForm').addEventListener('submit', function(e){ e.preventDefault(); saveHours(); });
   function renderSheet(p){
     var st = ST[p.status];
-    var d = distOf(p), w = walkOf(p);
-    /* v16.6: 대표 이미지(히어로 배너) 제거 — 1행 [이모지] 가게명, 2행 메타(상태·거리·카테고리·길찾기) */
+    /* v16.7: 노트북(>=900px)에서만 대표 이미지 히어로를 채운다 — 모바일은 hero 숨김·img src 미설정(1/3 초압축) */
+    var img = $('#shImg');
+    if (img) {
+      if (isDesktop()) {
+        var src = IMG_DIR + (p.catKey || 'default') + '.jpg';
+        if (img.getAttribute('data-src') !== src) { img.setAttribute('data-src', src); img.removeAttribute('data-fallback'); img.src = src; }
+        img.alt = p.cat + ' 대표 이미지 (카테고리 예시)';
+      } else {
+        img.removeAttribute('src'); img.removeAttribute('data-src'); img.removeAttribute('data-fallback');
+        img.alt = '';
+      }
+    }
+    var heroCat = $('#shHeroCat');
+    if (heroCat) heroCat.textContent = p.cat;
     var emEl = $('#shEmoji');
     if (emEl) emEl.textContent = pinEmoji(p);
     var catEl = $('#shCatTxt');
@@ -1662,13 +1752,19 @@
       if (rcN > 0) { avgEl.textContent = '★ ' + fmtAvg(ratingAvg(p)) + ' (' + rcN + ')'; avgEl.hidden = false; }
       else { avgEl.textContent = ''; avgEl.hidden = true; }
     }
+    /* v16.7: 데스크톱 평균 별점은 히어로 별점 한 곳에만(rate 구역의 .sh-avg 는 CSS로 숨김) */
+    var heroStar = $('#shHeroStar');
+    if (heroStar) {
+      if (rcN > 0) { heroStar.textContent = '★ ' + fmtAvg(ratingAvg(p)) + ' (' + rcN + ')'; heroStar.hidden = false; }
+      else { heroStar.textContent = ''; heroStar.hidden = true; }
+    }
     $('#shName').textContent = p.name;
     /* v15: 찜 버튼 상태 (이름을 고른 사람의 찜 목록) */
     renderFavBtn(p);
     var stEl = $('#shStTxt');
     stEl.className = 'mstat ' + st.cls;
     stEl.textContent = st.label;
-    $('#shMetaTxt').textContent = (S.gps ? '내 위치 약 ' : '약 ') + d + 'm(' + w + '분)';
+    /* v16.7: 상세에서 '약 XXm(도보 N분)' 거리 표시 삭제(지도 말풍선·목록 행에만 유지) */
     var nav = $('#shNaver');
     nav.href = naverUrl(p);
     nav.title = originText();
@@ -1677,6 +1773,12 @@
     renderReviews(p);
     $$('.vb').forEach(function(b){ b.classList.toggle('on', b.dataset.v === p.status); });
   }
+  var shImgEl = $('#shImg');
+  if (shImgEl) shImgEl.addEventListener('error', function(){
+    if (shImgEl.getAttribute('data-fallback') === '1') return;
+    shImgEl.setAttribute('data-fallback', '1');
+    shImgEl.src = IMG_DIR + 'default.jpg';
+  });
 
   /* ---------- v15.1: 상태 되돌리기 (g·r·c 어느 것이든 1탭으로 직전 유효 상태로) ---------- */
   function baseStatusOf(p){
@@ -1750,6 +1852,8 @@
       var sc = Number(b.dataset.score);
       b.classList.toggle('on', sc <= mine);
       b.setAttribute('aria-pressed', sc === mine ? 'true' : 'false');
+      b.title = sc === mine ? (sc + '점 · 다시 누르면 취소') : (sc + '점 주기');
+      b.setAttribute('aria-label', sc === mine ? ('별점 ' + sc + '점 · 다시 누르면 취소') : ('별점 ' + sc + '점'));
       b.disabled = !!S.writingRating;
     });
     $('#shStars').classList.toggle('busy', !!S.writingRating);
@@ -1792,6 +1896,8 @@
     if (S.writingRating) return;
     var p = BYID.get(mid);
     if (!p) return;
+    /* v16.7: 같은 별점을 한 번 더 누르면 내 별점을 취소(삭제)한다 */
+    if (myRatingOf(p) === score) { cancelRating(mid); return; }
     var name = S.me || '';
     S.writingRating = true;
     renderRating(p);
@@ -1813,6 +1919,34 @@
       var pp = BYID.get(mid);
       if (pp && S.sel === mid) renderRating(pp);
       toast(e.message || '별점을 저장하지 못했어요');
+    });
+  }
+  /* v16.7: 내 별점 취소 — POST /api/rating {score:null} → 이 기기(user_key)가 남긴 별점 행 삭제 */
+  function cancelRating(mid){
+    if (S.writingRating) return;
+    var p = BYID.get(mid);
+    if (!p) return;
+    var name = S.me || '';
+    S.writingRating = true;
+    renderRating(p);
+    postJson('api/rating', {merchant_id: mid, score: null, nickname: name || '익명', name: name}).then(function(j){
+      S.writingRating = false;
+      clearMyRating(mid);
+      if (name && S.me === name) delete S.nameRatings[String(mid)];
+      dropUnlinkedScore(mid);
+      if (j.load) applyLoad(j.load);
+      if (name) {
+        var wanted = name;
+        loadProfile(wanted).then(function(){ if (S.me === wanted) afterMeChange(); }, function(){ if (S.me === wanted) afterMeChange(); });
+      } else {
+        afterMeChange();
+      }
+      toast('내 별점을 취소했어요');
+    }).catch(function(e){
+      S.writingRating = false;
+      var pp = BYID.get(mid);
+      if (pp && S.sel === mid) renderRating(pp);
+      toast(e.message || '별점을 취소하지 못했어요');
     });
   }
   function submitReview(){
@@ -1887,15 +2021,6 @@
     if (rid) deleteReview(rid);
   });
 
-  /* v16.6: 모바일 지도 패딩을 0으로 되돌리되 보던 화면(화면 중앙의 지리좌표)은 그대로 유지 — 닫을 때 튀지 않게 */
-  function clearMobileMapPaddingKeepView(){
-    if (!map) return;
-    var cur = map.getPadding();
-    if (!cur || (!cur.top && !cur.bottom && !cur.left && !cur.right)) return;
-    var pt = map.unproject([mapEl.clientWidth / 2, mapEl.clientHeight / 2]);
-    map.setPadding({top: 0, bottom: 0, left: 0, right: 0}, {duration: 0});
-    map.jumpTo({center: pt});
-  }
   function resetMobileSheetState(){
     var se = $('#sheet');
     if (!se) return;
@@ -1907,49 +2032,25 @@
     var p = BYID.get(id);
     if (!p) return;
     if (S.hot !== id) { S.hot = null; hideHotRing(); }      // 다른 핀을 직접 열면 랜덤 강조는 해제
-    var wasOpen = appEl.classList.contains('sheet-open');
     S.sel = id;
     hideToast();
-    if (!isDesktop()) {
-      /* v16.6: 닫을 때 복귀할 '상세 열기 직전' 카메라 기억 — 시트가 이미 열려 있었다면(핀을 바꿔 누름):
-         사용자가 지도를 움직였을 때만 현재 화면을 새 출발점으로, 아니면 처음 열기 전 카메라 유지 */
-      if (!wasOpen) detailCam = {center: map.getCenter(), zoom: map.getZoom(), padding: map.getPadding(), moved: false};
-      else if (detailCam && detailCam.moved) detailCam = {center: map.getCenter(), zoom: map.getZoom(), padding: map.getPadding(), moved: false};
-      else if (detailCam) detailCam.moved = false;
-    }
     resetCompose();
     renderSheet(p);
     drawRoute(p);
     refreshPins();
     if (isDesktop()) {
-      /* 데스크톱: 같은 오른쪽 패널이 목록 ↔ 상세로 교체된다(숨김 상태였으면 상세 모드로 슬라이드 인) */
-      setSideClasses('detail');
-      requestAnimationFrame(function(){ fitDetailDesktop(p); });
+      /* v16.7: 상세를 열어도 지도 카메라(center/zoom)는 절대 움직이지 않는다. 같은 오른쪽 패널이 목록 ↔ 상세로 전환만 한다 */
+      setSide('detail');
+      schedulePinLayout();
       return;
     }
+    /* v16.7: 모바일도 핀 탭·검색 결과 탭에서 지도 확대·fitBounds 이동 없음 — 현재 화면 그대로 위에 시트만 올라온다 */
     resetMobileSheetState();
     $('#sheet').classList.add('open');
     $('#scrim').classList.add('open');
     appEl.classList.add('sheet-open');
     syncSearchPanel();
     schedulePinLayout();
-    requestAnimationFrame(function(){
-      var sheetH = $('#sheet').getBoundingClientRect().height;
-      var o = originLatLng();
-      // 출발점(내 위치 또는 캠퍼스 점)과 식당 핀이 시트 위 보이는 영역에 둘 다 들어오게 맞춘다
-      var sw = [Math.min(o[1], p.lon), Math.min(o[0], p.lat)];
-      var ne = [Math.max(o[1], p.lon), Math.max(o[0], p.lat)];
-      /* v16.5: 상세 프레이밍을 한 단계 멀리 — maxZoom 17 → 16.0, 배지·말풍선이 헤더/시트/가장자리에 붙지 않게 여백 확대.
-         v16.6: 모바일 시트가 1/3 높이로 낮아진 만큼 bottom 패딩도 실제 시트 높이 기준(넓어진 지도 영역 활용).
-         fitBounds(cameraForBounds)는 '현재 지도 패딩 + options.padding' 을 합산하므로 먼저 0으로 초기화한다. */
-      map.setPadding({top: 0, bottom: 0, left: 0, right: 0}, {duration: 0});
-      map.fitBounds([sw, ne], {
-        padding: {top: 72, bottom: Math.round(sheetH) + 60, left: 86, right: 86},
-        maxZoom: DETAIL_MAX_ZOOM,
-        duration: 0.5,
-        essential: true
-      });
-    });
   }
 
   function closeSheet(){
@@ -1965,18 +2066,7 @@
     resetCompose();
     refreshPins();
     renderPeek();
-    /* v16.6: 캠퍼스(금천사관학교)로 강제 복귀 제거.
-       · 상세가 열린 동안 지도를 손으로 안 움직였으면 → 열기 직전 카메라로 부드럽게 복귀
-       · 드래그·줌·핀치 등으로 움직였으면 → 현재 화면 그대로 정지(패딩만 화면 유지하며 0으로) */
-    var restore = detailCam && !detailCam.moved;
-    var cam = detailCam;
-    detailCam = null;
-    if (!map) return;
-    if (restore && cam) {
-      map.easeTo({center: cam.center, zoom: cam.zoom, padding: cam.padding || {top: 0, bottom: 0, left: 0, right: 0}, duration: prefersReducedMotion() ? 0 : 260, essential: true});
-    } else {
-      clearMobileMapPaddingKeepView();
-    }
+    /* v16.7: 닫을 때도 지도 카메라를 건드리지 않는다 — 보던 화면 그대로 */
     syncSearchPanel();
   }
   $('#shClose').addEventListener('click', function(){
@@ -1985,8 +2075,8 @@
   });
   $('#scrim').addEventListener('click', closeSheet);
 
-  /* ---------- v16.6: 모바일 상세 시트 1/3 높이 · 핸들 드래그로 위로 확장 · 입력 포커스 시 확장 ---------- */
-  function sheetPeekH(){ return Math.max(268, Math.min(310, Math.round(window.innerHeight * 0.34))); }
+  /* ---------- v16.7: 모바일 상세 시트 1/3 수준(37dvh) 초압축 · 핸들 드래그로 위로 확장 · 입력 포커스 시 확장 ---------- */
+  function sheetPeekH(){ return Math.max(296, Math.min(344, Math.round(window.innerHeight * 0.37))); }
   function sheetMaxH(){ return Math.min(Math.round(window.innerHeight * 0.88), window.innerHeight - 24); }
   var shDrag = {active: false, id: null, startY: 0, startH: 0, moved: false};
   (function wireSheetDrag(){
@@ -2078,6 +2168,13 @@
     if (!(Number.isInteger(n) && n >= 1 && n <= 5)) return;
     S.myRating[String(mid)] = n;
     try { localStorage.setItem(MYRATE_KEY, JSON.stringify(S.myRating)); } catch (e) {}
+  }
+  /* v16.7: 별점 취소 시 이 기기 저장값 제거 */
+  function clearMyRating(mid){
+    var k = String(mid);
+    if (S.myRating[k] != null) delete S.myRating[k];
+    try { localStorage.setItem(MYRATE_KEY, JSON.stringify(S.myRating)); } catch (e) {}
+    rebuildDeviceVisited();
   }
   function loadMyReviewIds(){
     try {
@@ -2603,27 +2700,7 @@
     var h = peekEl ? peekEl.getBoundingClientRect().height : 0;
     return Math.round(h) || collapsedPeekH();
   }
-  /* 매장 1곳을 지금 보이는 지도 영역(헤더·목록 위) 정중앙으로 — 랜덤 뽑기·목록 클릭 공용.
-     모바일은 목록이 현재 접힘/40vh 펼침 상태 그대로라는 전제로 그 위 높이만큼 패딩을 뺀다 */
-  function centerOnStore(p){
-    if (isDesktop()) {
-      /* 데스크톱: 현재 지도 패딩(우측 패널 + 상단 헤더) 안의 정중앙으로 */
-      map.flyTo({
-        center: [p.lon, p.lat],
-        zoom: Math.max(map.getZoom(), 17),
-        duration: prefersReducedMotion() ? 0 : 650,
-        essential: true
-      });
-      return;
-    }
-    map.flyTo({
-      center: [p.lon, p.lat],
-      zoom: Math.max(map.getZoom(), 17),
-      padding: {top: hdrBottomPx(), bottom: peekNowH() + 6, left: 0, right: 0},
-      duration: prefersReducedMotion() ? 0 : 650,
-      essential: true
-    });
-  }
+  /* v16.7: centerOnStore(지도로 이동·확대) 삭제 — 목록 행·핀 클릭·지도 버튼 모두 내부 지도 카메라를 움직이지 않는다 */
   function markHotRow(){
     $$('#peekList .row').forEach(function(el){
       el.classList.toggle('hot', S.hot != null && Number(el.dataset.id) === S.hot);
@@ -2646,6 +2723,7 @@
      · 당첨 순간: 말풍선 3회 감쇠 바운스 · 핀 자리 펄스 링 2회 · 짧은 진동 1회 · 하단 토스트 1줄
      ===================================================================== */
   var ROU = {active: false, timer: null, fitTimer: null, seq: 0, log: [], hops: [], winner: null, startedAt: 0, endedAt: 0};
+  var ROU_ZOOM_OUT = 0.4;   /* v16.7: 데스크톱 랜덤 뷰를 − 방향으로 살짝 더 축소(반경 원 둘레 여유 24% 안팎) */
   var ROU_DELAYS = [75, 82, 90, 102, 118, 140, 168, 212, 265, 340];   /* 합 1592ms — 75~90ms 시작 → 212~340ms 마무리 */
   function cancelRoulette(){
     ROU.seq += 1;
@@ -2692,10 +2770,13 @@
           padding: {top: 24, bottom: 24, left: 24, right: 24}, maxZoom: 16.2
         });
         if (cam) {
+          /* v16.7: 원이 위아래로 꽉 차던 15.074(500m)/15.811(300m) → 약 -0.4 줌아웃(원 바깥 여유 확보) */
+          var minZ = (map.getMinZoom && isFinite(map.getMinZoom())) ? map.getMinZoom() : 14.2;
+          var zAdj = Math.max(minZ, cam.zoom - ROU_ZOOM_OUT);
           var cur = map.getCenter();
-          var dz = Math.abs(map.getZoom() - cam.zoom);
+          var dz = Math.abs(map.getZoom() - zAdj);
           var dm = hav(cur.lat, cur.lng, cam.center.lat, cam.center.lng);
-          return {center: cam.center, zoom: cam.zoom, pad: desktopPad(), same: (dz < 0.02 && dm < 2)};
+          return {center: cam.center, zoom: zAdj, pad: desktopPad(), same: (dz < 0.02 && dm < 2)};
         }
       }
     }
@@ -2730,8 +2811,7 @@
       try { if (navigator.vibrate) navigator.vibrate([10, 40, 20]); } catch (e) {}
     }
     markHotRow();
-    /* v15.1: 랜덤 결과 — 짧은 이름 + 거리·도보 시간을 한 줄로 */
-    toast('🎲 ' + p.short + ' · ' + distOf(p) + 'm · 도보 ' + walkOf(p) + '분', function(){ if (S.hot === p.id) openSheet(p.id); }, 5500);
+    /* v16.7: 랜덤 결과 하단 토스트 제거 — 지도 위 검정 선택 말풍선(이름·거리·도보)과 펄스 링만 유지(중복 0) */
   }
   function runRandomRoulette(){
     cancelRoulette();
@@ -2781,24 +2861,7 @@
       startPlay();
     }
   }
-  /* 목록에서 매장 탭: 상세를 열지 않고 랜덤 뽑기처럼 지도만 그 위치로 이동한다.
-     · 목록(모바일 peek 드로어·노트북 우측 패널)은 접거나 닫지 않고 지금 상태 그대로 둔다
-     · 같은 항목을 한 번 더 탭하거나 토스트·지도 핀을 탭하면 상세가 열린다 */
-  function focusListed(id, force){
-    cancelRoulette();
-    var p = BYID.get(id);
-    if (!p) return;
-    if (!force && S.hot === id && S.sel == null) { openSheet(id); return; }   /* 같은 매장 다시 탭 → 상세 */
-    S.sel = null;
-    if (isDesktop() && S.side === 'detail') setSideClasses('list');
-    S.hot = p.id;
-    clearRoute();                     // 랜덤 뽑기와 같이 점선 경로는 그리지 않는다
-    showHotRing(p);
-    refreshPins();
-    markHotRow();
-    centerOnStore(p);
-    toast(p.short + ' · 탭해서 상세 보기', function(){ if (S.hot === p.id) openSheet(p.id); });
-  }
+  /* v16.7: 목록의 '지도' 버튼은 네이버 지도 외부 링크(새 탭)로 바뀌어 focusListed(내부 이동) 삭제 */
   $('#fabRandom').addEventListener('click', function(e){
     e.stopPropagation();
     runRandomRoulette();
@@ -2919,7 +2982,7 @@
   }
 
   window.__meal = {
-    version: 'v16.6',
+    version: 'v16.7',
     state: S,
     places: function(){ return PLACES; },
     map: function(){ return map; },
@@ -2929,6 +2992,9 @@
     realInfo: function(){ return REAL_INFO; },
     visibleBandIds: function(){ return visiblePlaces().map(function(p){ return p.id; }); },
     isAfterLunchStart: function(s){ return isAfterLunchStart(s); },
+    overlapsLunch: function(s){ return overlapsLunch(s); },
+    weekdayClosedText: function(s){ return weekdayClosedText(s); },
+    weekdayHoursText: function(s){ return weekdayHoursText(s); },
     isLateOpen: function(p){ return isLateOpen(p); },
     lateOpenIds: function(){ return PLACES.filter(isLateOpen).map(function(p){ return p.id; }); },
     prevStatusOf: function(p){ return prevStatusOf(p); },
@@ -3025,7 +3091,7 @@
   }
   document.addEventListener('touchstart', stripLockOn, {passive: true});
   /* v16: 지도를 직접 만짐/누르면(핀 포함) 진행 중 랜덤 룰렛을 즉시 정리하고 정상 동작으로 넘긴다 */
-  mapEl.addEventListener('touchstart', function(e){ cancelRoulette(); if (e.touches && e.touches.length >= 2) markUserGesture(); }, {passive: true});
+  mapEl.addEventListener('touchstart', function(e){ cancelRoulette(); }, {passive: true});
   mapEl.addEventListener('mousedown', function(){ cancelRoulette(); }, {passive: true});
   var filterStripEl = $('#filterStrip');
   if (filterStripEl) filterStripEl.addEventListener('touchmove', function(e){
@@ -3034,16 +3100,56 @@
   window.addEventListener('touchend', stripLockOff, {passive: true});
   window.addEventListener('touchcancel', stripLockOff, {passive: true});
 
-  /* ---------- iOS 페이지 확대(화면 자체 핀치줌) 차단 가드 (v14.1) ----------
-     · iOS Safari는 viewport 의 user-scalable=no 를 무시하므로, 두 손가락 핀치가 시작될 때 iOS가 보내는
+  /* ---------- 핀치 줌 가드 (v14.1 → v16.7 개정) ----------
+     · 모바일: iOS Safari는 viewport 의 user-scalable=no 를 무시하므로, 두 손가락 핀치가 시작될 때 iOS가 보내는
        비표준 gesturestart/gesturechange 만 preventDefault 해서 페이지 줌을 막는다.
-     · MapLibre 지도 핀치줌은 touchstart/touchmove(캔버스 컨테이너)로 동작하므로 gesture* 차단과 무관하다.
+       MapLibre 지도 핀치줌은 touchstart/touchmove(캔버스 컨테이너)로 동작하므로 gesture* 차단과 무관하다.
        → touchmove 를 document 에서 막지 않는다(맵 핀치·드래그가 죽는다).
+     · v16.7: 노트북·데스크톱(>=900px)에서 Mac Safari 트랙패드 핀치(gesturestart/change/end)를 더 이상 막지 않고
+       e.scale 변화를 지도 줌으로 직접 연결한다(원래 v14.1 가드가 preventDefault 만 해서 핀치 확대/축소가 안 됐다).
+       · 지도(#map) 위에서 시작한 제스처만 줌을 바꾼다(헤더·패널 위 핀치는 페이지 보호만)
+       · e.scale(시작=1 기준 배율) → zoom = 시작줌 + log2(scale), 클램프 14.2~18, 커서 지점(around)고정
+       · preventDefault 는 계속 해서 브라우저 페이지 줌은 막는다
+     · Chrome/Firefox 트랙패드 핀치는 ctrlKey+wheel → MapLibre scrollZoom 이 처리(건드리지 않음)
      · 멀티터치(핀치)가 끝난 직후 핀에서 올라오는 합성 click 으로 상세가 열리지 않게 시각을 기록한다. */
   var pinMultiTouch = false, pinMultiTouchEndAt = 0;
-  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function(t){
-    document.addEventListener(t, function(e){ if (e.cancelable) e.preventDefault(); }, {passive: false});
-  });
+  var pinchGesture = {active: false, startZoom: 16, origin: null};
+  function gestureOriginLngLat(e){
+    if (!map || e == null || e.clientX == null || e.clientY == null) return null;
+    var r = mapEl.getBoundingClientRect();
+    var x = e.clientX - r.left, y = e.clientY - r.top;
+    if (x < 0 || y < 0 || x > r.width || y > r.height) return null;
+    return map.unproject([x, y]);
+  }
+  function gestureOnMap(e){
+    var t = e && e.target;
+    return !!(t && t.closest && t.closest('#map'));
+  }
+  document.addEventListener('gesturestart', function(e){
+    if (e.cancelable) e.preventDefault();
+    if (!isDesktop()) return;
+    if (!map || !gestureOnMap(e)) { pinchGesture.active = false; return; }
+    cancelRoulette();
+    pinchGesture.active = true;
+    pinchGesture.startZoom = map.getZoom();
+    pinchGesture.origin = gestureOriginLngLat(e);
+  }, {passive: false});
+  document.addEventListener('gesturechange', function(e){
+    if (e.cancelable) e.preventDefault();
+    if (!isDesktop() || !pinchGesture.active || !map) return;
+    var sc = Number(e.scale);
+    if (!(sc > 0) || !isFinite(sc)) return;
+    var z = pinchGesture.startZoom + Math.log(Math.max(0.01, sc)) / Math.LN2;
+    z = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), z));
+    var opts = {zoom: z, duration: 0, essential: true};
+    if (pinchGesture.origin) opts.around = pinchGesture.origin;
+    map.easeTo(opts);
+  }, {passive: false});
+  document.addEventListener('gestureend', function(e){
+    if (e.cancelable) e.preventDefault();
+    pinchGesture.active = false;
+    pinchGesture.origin = null;
+  }, {passive: false});
   document.addEventListener('touchstart', function(e){
     if (e.touches && e.touches.length >= 2) pinMultiTouch = true;
   }, {passive: true});

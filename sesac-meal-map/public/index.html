@@ -140,8 +140,9 @@ a{color:inherit;}
 .mapctl button.gps svg{width:22px;height:22px;}
 /* GPS 켜짐: 흰 버튼 유지, 크로스헤어 선만 파란색 */
 .mapctl button.gps.on{background:#FFFFFF;border-color:rgba(0,0,0,.08);color:#2563EB;}
-/* v16.6: 반경 300m/500m 원형 토글 — 모바일·데스크톱 공통 🎲 바로 위(44×44 · 2px 테두리 색이 지도 반경 원 색과 연동) */
-.mapctl button.rad{display:grid; width:44px; height:44px; padding:0; border:2px solid rgba(0,0,0,.08); font-size:11px; font-weight:800; letter-spacing:-0.03em; color:#111111; font-variant-numeric:tabular-nums;}
+/* v16.7: 반경 300m/500m 원형 토글 — 모바일·데스크톱 공통 🎲 바로 위.
+   box-sizing:border-box 포함 40×40(🎲·내 위치·+/− 스택과 동일한 시각 크기) · 2px 테두리 색이 지도 반경 원 색과 연동 */
+.mapctl button.rad{display:grid; width:40px; height:40px; padding:0; border:2px solid rgba(0,0,0,.08); font-size:11px; font-weight:800; letter-spacing:-0.03em; color:#111111; font-variant-numeric:tabular-nums;}
 .mapctl button.rad.r300{border-color:#d97706;}
 .mapctl button.rad.r500{border-color:#a78bfa;}
 /* v16.5: 지도 확대·축소 버튼 — 모바일에서는 숨김(데스크톱 규칙은 @media min-width:900px 에서 표시) */
@@ -289,7 +290,7 @@ a{color:inherit;}
 .maplink .glyph{width:14px;height:14px;}
 .empty{padding:28px 10px;text-align:center;color:var(--label-2);font-size:14px;line-height:1.6;background:var(--card);}
 
-/* ===== bottom sheet (v16.6: 대표 이미지 제거 · 중복 정보 0 · 초압축 3행 + 구분선) ===== */
+/* ===== bottom sheet (v16.7: 모바일 초압축 5행 · 데스크톱은 대표 이미지 히어로 복원) ===== */
 /* v16.6: 상세 시트 딤(scrim) 제거 — 지도를 어둡게 덮지 않고 지도·경로가 선명하게 보인다(지도 빈 곳 탭 → 닫기). */
 .scrim{position:absolute;inset:0;background:transparent;z-index:700;opacity:0;pointer-events:none;transition:opacity .2s;}
 .scrim.open{opacity:0;pointer-events:none;}
@@ -297,38 +298,40 @@ a{color:inherit;}
 .sheet.open{transform:translateY(0);}
 .grab{width:36px;height:4px;border-radius:999px;background:var(--fill-2);margin:8px auto 2px;}
 
-/* v16.6 1행: [이모지] 가게명 + (오른쪽) ♥ 찜 · ✕ 닫기 (대표 이미지 배너 제거) */
-.sh-head{padding:4px 0 8px;}
-.sh-when{padding:8px 0 10px;border-top:1px solid var(--sh-line);}
-.sh-title{display:flex;align-items:center;gap:7px;margin:0;min-width:0;}
-.sh-emoji{flex:none;font-size:19px;line-height:1;transform:translateY(-1px);}
-.sh-name{flex:1;min-width:0;margin:0;font-size:19px;font-weight:800;letter-spacing:-0.025em;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.sh-fav{appearance:none;-webkit-appearance:none;flex:none;height:30px;padding:0 9px 0 7px;border:none;border-radius:999px;background:var(--fill);color:var(--label-2);font-size:12px;font-weight:700;letter-spacing:-0.02em;display:inline-flex;align-items:center;gap:3px;white-space:nowrap;transition:background-color .12s,color .12s,transform .12s;}
-.sh-fav svg{width:14px;height:14px;display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;}
+/* v16.7 1행(모바일): [이모지] 가게명 + 식권 상태 · 카테고리 · 길찾기 ↗ + ♥ + ✕ — 좁은 390px에서도 한 줄, 줄바꿈 없음(가게명만 말줄임) */
+/* 데스크톱은 아래 @media(min-width:900px)에서 대표 이미지 히어로 + [←] 1행 + [상태 · 길찾기] 2행으로 바꾼다. 거리(약 XXm·도보 N분)는 상세에서 표시하지 않는다(지도 말풍선·목록에 이미 있음) */
+.sh-head{padding:2px 0 5px;}
+.sh-when{padding:6px 0 7px;border-top:1px solid var(--sh-line);}
+.sh-title{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;grid-template-areas:"emoji name tags fav close";align-items:center;column-gap:5px;row-gap:3px;margin:0;min-width:0;}
+.sh-emoji{grid-area:emoji;font-size:18px;line-height:1;transform:translateY(-1px);}
+.sh-name{grid-area:name;margin:0;font-size:18px;font-weight:800;letter-spacing:-0.025em;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.sh-tags{grid-area:tags;display:flex;align-items:center;gap:4px;min-width:0;white-space:nowrap;font-size:11.5px;line-height:1.4;letter-spacing:-0.02em;color:var(--label-2);}
+.sh-tags .mstat{flex:none;font-weight:700;white-space:nowrap;}
+.sh-tags .mstat.g{color:rgb(var(--c-g-ink));}
+.sh-tags .mstat.b{color:rgb(var(--c-b-ink));}
+.sh-tags .mstat.y{color:rgb(var(--c-y-ink));}
+.sh-tags .mstat.r{color:rgb(var(--c-r-ink));}
+.sh-tags .mstat.c{color:rgb(var(--c-c-ink));}
+.sh-tags .mcat{flex:none;white-space:nowrap;}
+.sh-tags .mdot{flex:none;opacity:.55;}
+.sh-walk-link{flex:none;color:#111;font-size:11.5px;font-weight:700;line-height:1.4;letter-spacing:-0.02em;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px;white-space:nowrap;}
+.sh-walk-link:active{opacity:.5;}
+.sh-fav{appearance:none;-webkit-appearance:none;grid-area:fav;flex:none;width:28px;height:28px;padding:0;border:none;border-radius:999px;background:var(--fill);color:var(--label-2);font-size:12px;font-weight:700;letter-spacing:-0.02em;display:inline-flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap;transition:background-color .12s,color .12s,transform .12s;}
+.sh-fav svg{width:15px;height:15px;display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;}
+.sh-fav #shFavTxt{display:none;}
 .sh-fav.on{background:rgb(252 231 235);color:rgb(159 18 57);}
 .sh-fav.on svg{fill:currentColor;}
 .sh-fav:active{transform:scale(.95);}
-.sh-close{appearance:none;-webkit-appearance:none;flex:none;width:30px;height:30px;padding:0;border:none;border-radius:999px;background:var(--fill);color:var(--label-2);display:grid;place-items:center;font-size:12px;line-height:1;}
+.sh-close{appearance:none;-webkit-appearance:none;grid-area:close;flex:none;width:28px;height:28px;padding:0;border:none;border-radius:999px;background:var(--fill);color:var(--label-2);display:grid;place-items:center;font-size:12px;line-height:1;}
 .sh-close:active{transform:scale(.95);}
-.sh-back{appearance:none;-webkit-appearance:none;flex:none;width:28px;height:28px;padding:0;border:none;border-radius:999px;background:var(--fill);color:var(--label);display:none;place-items:center;font-size:14px;font-weight:700;line-height:1;}
+.sh-back{appearance:none;-webkit-appearance:none;grid-area:back;flex:none;width:28px;height:28px;padding:0;border:none;border-radius:999px;background:var(--fill);color:var(--label);display:none;place-items:center;font-size:14px;font-weight:700;line-height:1;}
 .sh-back:active{opacity:.7;}
-/* 2행(메타 1줄) — 식권 상태 · 거리(도보) · 카테고리 · 길찾기. 영업시간·별점은 여기 중복하지 않는다 */
-.sh-meta{margin:5px 0 0;font-size:12.5px;color:var(--label-2);line-height:1.5;letter-spacing:-0.02em;display:flex;align-items:center;flex-wrap:wrap;gap:0 5px;row-gap:1px;}
-.sh-meta .mstat{flex:none;font-weight:700;white-space:nowrap;}
-.sh-meta .mstat.g{color:rgb(var(--c-g-ink));}
-.sh-meta .mstat.b{color:rgb(var(--c-b-ink));}
-.sh-meta .mstat.y{color:rgb(var(--c-y-ink));}
-.sh-meta .mstat.r{color:rgb(var(--c-r-ink));}
-.sh-meta .mstat.c{color:rgb(var(--c-c-ink));}
-.sh-meta .mtxt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.sh-meta .mcat{flex:none;white-space:nowrap;}
-.sh-meta .mdot{flex:none;opacity:.55;}
-.sh-walk-link{flex:none;color:#111;font-size:12.5px;font-weight:700;line-height:1.5;letter-spacing:-0.02em;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px;white-space:nowrap;}
-.sh-walk-link:active{opacity:.5;}
+/* v16.7: 대표 이미지 히어로 — 데스크톱(>=900px)에서만 표시(v16.4와 같은 배너). 모바일은 1/3 초압축을 위해 숨김 */
+.sh-hero{display:none;}
 
-/* 한 줄 메타 아래 — 개인 상태 배지(✓ 가본 곳)만 남긴다. 영업시간 관련 안내는 영업시간 구역의 보조 1줄(.sh-hours-aux)로 모은다 */
-.hpills{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px;}
-.hpill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:var(--fill);color:var(--label-2);font-size:11px;font-weight:700;line-height:1.45;letter-spacing:-0.01em;white-space:nowrap;}
+/* 개인 상태 배지(✓ 가본 곳) — 영업시간 관련 안내는 영업시간 구역의 보조 1줄(.sh-hours-aux)로 모은다 */
+.hpills{display:flex;flex-wrap:wrap;gap:5px;margin-top:3px;}
+.hpill{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;background:var(--fill);color:var(--label-2);font-size:10.5px;font-weight:700;line-height:1.45;letter-spacing:-0.01em;white-space:nowrap;}
 .hpill.visit{background:#111827;color:#FFFFFF;}
 /* 상세 시트 보조 문장 */
 .sh-hrsdetail{margin-top:5px;font-size:11.5px;line-height:1.45;color:var(--label-3);letter-spacing:-0.01em;}
@@ -350,7 +353,7 @@ a{color:inherit;}
 .sh-subnote.stale{color:rgb(var(--c-y-ink));}
 
 /* 대표 메뉴 — 카드 박스 없이 옅은 1px 구분선, 한 줄 2열 그리드(홀수·1개도 깔끔하게). 확인된 메뉴가 없는 매장은 구역 자체를 숨긴다 */
-.sh-facts{padding:10px 0;border-top:1px solid var(--sh-line);}
+.sh-facts{padding:7px 0;border-top:1px solid var(--sh-line);}
 .sh-fact{padding:0;}
 .sh-menu-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px;row-gap:7px;}
 .sh-menu-list .mrow{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:0;padding:0;line-height:1.3;}
@@ -361,9 +364,9 @@ a{color:inherit;}
 .sh-menu-list .mpr{font-size:12.5px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-0.01em;color:var(--label-2);line-height:1.4;white-space:nowrap;}
 .sh-menu-list .unreg{font-size:13.5px;font-weight:500;color:var(--label-3);letter-spacing:-0.01em;}
 
-/* 별점 + 한 줄 후기 — 한 줄 (v16.6: 평균 별점은 이 구역 한 곳에만, 후기·별점은 위로 확장하면 전체 열람) */
-.sh-rate{padding:10px 0;border-top:1px solid var(--sh-line);}
-.sh-avg{margin:0 0 4px;font-size:11.5px;font-weight:700;line-height:1.45;letter-spacing:-0.01em;color:#B45309;}
+/* 별점 + 한 줄 후기 — 한 줄 (v16.7: 모바일 기본 시트 높이 안에서 별점·후기 입력이 보이도록 패딩 압축, 평균 별점은 이 구역 한 곳에만) */
+.sh-rate{padding:6px 0 8px;border-top:1px solid var(--sh-line);}
+.sh-avg{margin:0 0 3px;font-size:11.5px;font-weight:700;line-height:1.45;letter-spacing:-0.01em;color:#B45309;}
 .sh-ratebar{display:flex;align-items:center;gap:8px;padding:0;}
 .stars{display:flex;align-items:center;gap:1px;flex:none;}
 .star{appearance:none;-webkit-appearance:none;border:none;background:transparent;width:25px;height:34px;padding:0;display:grid;place-items:center;font-size:24px;line-height:1;color:#D1D5DB;transition:color .12s ease-out,transform .12s ease-out;flex:none;}
@@ -394,7 +397,7 @@ a{color:inherit;}
 .revdel:active{opacity:.5;}
 .revtext{margin:1px 0 0;font-size:13.5px;line-height:1.5;color:var(--label);overflow-wrap:anywhere;}
 
-.sh-verdict{display:flex;gap:8px;margin-top:0;padding:10px 0;border-top:1px solid var(--sh-line);}
+.sh-verdict{display:flex;gap:6px;margin-top:0;padding:6px 0;border-top:1px solid var(--sh-line);}
 .vb{flex:1;min-height:44px;padding:0 14px;border:none;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;line-height:1.35;letter-spacing:normal;}
 .vb:active{filter:brightness(.96);}
 .vb.g{background:rgb(var(--c-g-bg));color:rgb(var(--c-g-ink));}
@@ -515,13 +518,40 @@ a{color:inherit;}
   .sheet .sh-inner{ transition:opacity 220ms ease, transform 220ms cubic-bezier(0.22,1,0.36,1); transform:translateX(-12px); }
   .app.side-detail .sheet .sh-inner{ transform:none; }
 
+  /* v16.7: 노트북(>=900px) 대표 이미지 히어로 복원(v16.4 배너) — 카테고리·별점(좌하단) + '대표 이미지' 필(우하단) */
+  .sh-hero{ display:block; position:relative; margin:0 -16px; height:150px; overflow:hidden; background:var(--fill); }
+  .sh-hero img{ display:block; width:100%; height:100%; object-fit:cover; }
+  .sh-hero::after{ content:""; position:absolute; left:0; right:0; bottom:0; height:52%; background:linear-gradient(to bottom, rgba(15,20,26,0), rgba(15,20,26,.60)); pointer-events:none; }
+  .sh-heroinfo{ position:absolute; left:12px; right:12px; bottom:10px; z-index:2; display:flex; align-items:center; justify-content:space-between; gap:8px; pointer-events:none; }
+  .sh-htags{ display:flex; align-items:center; gap:6px; min-width:0; }
+  .sh-herocat,.sh-herostar{ display:inline-flex; align-items:center; max-width:100%; background:rgba(15,20,26,.58); color:#FFFFFF; font-size:11.5px; font-weight:700; line-height:1.45; letter-spacing:-0.01em; padding:3px 9px; border-radius:999px; white-space:nowrap; }
+  .sh-herocat{ overflow:hidden; text-overflow:ellipsis; }
+  .sh-herostar{ flex:none; color:#FCD34D; }
+  .sh-thumbtag{ flex:none; background:rgba(15,20,26,.42); color:rgba(255,255,255,.88); font-size:10px; font-weight:600; line-height:1.45; letter-spacing:-0.01em; padding:2px 7px; border-radius:999px; pointer-events:none; }
+  /* 데스크톱 1행(← 이모지 가게명 ♥ ✕) + 2행(식권 상태 · 길찾기) — 카테고리는 히어로, 평균 별점은 히어로 별점 한 곳에만 */
+  .sheet .sh-head{ padding:10px 0 12px; }
+  .sheet .sh-title{ grid-template-columns:auto auto minmax(0,1fr) auto auto; grid-template-areas:"back emoji name fav close" "tags tags tags tags tags"; column-gap:7px; row-gap:4px; }
+  .sheet .sh-emoji{ font-size:19px; }
+  .sheet .sh-tags{ font-size:12.5px; gap:5px; }
+  .sheet .sh-tags #shCatTxt,.sheet .sh-tags .catdot{ display:none; }
+  .sheet .sh-walk-link{ font-size:12.5px; }
+  .sheet .sh-fav{ width:auto; height:30px; padding:0 9px 0 7px; justify-content:flex-start; }
+  .sheet .sh-fav #shFavTxt{ display:inline; }
+  .sheet .sh-close{ width:30px; height:30px; }
+  .sheet .sh-avg{ display:none !important; }
+  .sheet .sh-when{ padding:10px 0 12px; }
+  .sheet .sh-facts{ padding:10px 0; }
+  .sheet .sh-verdict{ gap:8px; padding:10px 0; }
+  .sheet .sh-rate{ padding:10px 0; }
+  .sheet .hpills{ margin-top:7px; }
+
   /* 지도 위 컨트롤·출처·토스트 — 패널이 열린 만큼 왼쪽으로 비켜난다.
-     v16.6: 스택 순서(위→아래) [300m/500m 원형 토글] → [🎲] → [내 위치] → [+ / −] — mapctl 은 +/− 알약(78px)+8px 만큼 위로 */
+     v16.7: 스택 순서(위→아래) [300m/500m 원형 토글] → [🎲] → [내 위치] → [+ / −] — mapctl 은 +/− 알약(78px)+8px 만큼 위로 */
   .mapctl{ bottom:calc(16px + 78px + 8px); right:calc(var(--side-cur) + 12px); transition:right 320ms cubic-bezier(0.22,1,0.36,1), opacity .15s; }
   /* v16.5: 지도 확대·축소 — 스택 맨 아래 세로 알약(40px 폭 · 38px 버튼 2개 · 1px 옅은 구분선).
      mapctl 과 같은 흰 바탕·테두리·그림자·색을 쓰고, 패널이 열린 만큼 같은 속도로 왼쪽으로 비켜난다.
-     v16.6: 44px 원형 토글과 중심축 정렬(right 14px). */
-  .zoomctl{ position:absolute; right:calc(var(--side-cur) + 14px); bottom:16px; z-index:430;
+     v16.7: 40px 스택 버튼과 중심축 정렬(right 12px). */
+  .zoomctl{ position:absolute; right:calc(var(--side-cur) + 12px); bottom:16px; z-index:430;
     display:flex; flex-direction:column; width:40px; background:#FFFFFF; border:1px solid rgba(0,0,0,.08); border-radius:20px;
     box-shadow:0 1px 4px rgba(0,0,0,.10); overflow:hidden; transition:right 320ms cubic-bezier(0.22,1,0.36,1), opacity .15s; }
   .zoomctl button{ appearance:none; -webkit-appearance:none; width:100%; height:38px; padding:0; border:none; border-radius:0; background:transparent;
@@ -571,8 +601,8 @@ a{color:inherit;}
   .osm{bottom:calc(6px + env(safe-area-inset-bottom));}
   .app:not(.sheet-open):not(.peek-open) .toast{bottom:calc(24px + env(safe-area-inset-bottom));}
 
-  /* 1/3 상세 시트 + 핸들 드래그 확장(최대 88dvh) · 딤 없음(scrim 은 위에서 이미 투명·pointer-events:none) */
-  .sheet{height:clamp(268px, 34dvh, 310px); transition:transform .26s cubic-bezier(.22,1,.36,1), height .26s cubic-bezier(.22,1,.36,1);}
+  /* 1/3 수준(37dvh, 최대 40% 이내) 초압축 상세 시트 + 핸들 드래그 확장(최대 88dvh) · 딤 없음 */
+  .sheet{height:clamp(296px, 37dvh, 344px); transition:transform .26s cubic-bezier(.22,1,.36,1), height .26s cubic-bezier(.22,1,.36,1);}
   .sheet.expanded{height:min(88dvh, calc(100dvh - 24px));}
   .sheet.dragging{transition:none;}
   .sheet .grab{position:sticky; top:0; z-index:6; width:auto; height:16px; margin:0 -16px; border-radius:0; background:var(--sheet-bg); display:flex; align-items:center; justify-content:center; touch-action:none; cursor:grab;}
@@ -681,23 +711,33 @@ a{color:inherit;}
   <!-- 데스크톱(>= 900px) 전용: 우측 목록 패널이 숨겨졌을 때 지도 우상단에 뜨는 목록 열기 버튼 -->
   <button class="side-show" id="btnShowList" type="button" aria-label="목록 보기" title="목록 보기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg><span>목록</span></button>
 
-  <!-- ===== 매장 카드 (v16.6: 대표 이미지 제거 · 중복 정보 0 · 초압축 — [이모지 가게명+찜+닫기] → [상태·거리·카테고리·길찾기] → [영업시간+수정] → 구분선 → 메뉴 → 됨/안 됨/문 닫음 → 별점·후기 → 각주] ===== -->
+  <!-- ===== 매장 카드 (v16.7: 모바일 초압축 5행 — [이모지 가게명+상태·카테고리·길찾기+♥+✕] → [영업시간+수정] → [대표 메뉴] → [됨/안 됨/문 닫음] → [별점 평균·내 별점·한 줄 후기] / 데스크톱은 대표 이미지 히어로 복원) ===== -->
   <div class="scrim" id="scrim"></div>
   <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="매장 카드">
    <div class="sh-inner">
     <div class="grab" id="shGrab" aria-hidden="true"></div>
+    <!-- v16.7: 대표 이미지 히어로 — 노트북(>=900px)에서만 보인다. 모바일은 CSS로 숨김(1/3 초압축) -->
+    <div class="sh-hero" id="shHero">
+      <img id="shImg" alt="">
+      <div class="sh-heroinfo">
+        <div class="sh-htags">
+          <span class="sh-herocat" id="shHeroCat">한식</span>
+          <span class="sh-herostar" id="shHeroStar" hidden>★ 4.5 (3)</span>
+        </div>
+        <span class="sh-thumbtag">대표 이미지</span>
+      </div>
+    </div>
     <div class="sh-head">
-      <!-- ① 1행: [← 목록(데스크톱)] [이모지] 가게명 + (오른쪽) ♥ 찜 · ✕ 닫기 -->
+      <!-- ① 1행: [← 목록(데스크톱)] [이모지] 가게명 + 식권 상태 · 카테고리 · 길찾기 ↗ + ♥ + ✕ (거리·도보 시간은 상세에서 표시하지 않음) -->
       <div class="sh-title">
         <button class="sh-back" id="shBack" type="button" aria-label="목록으로 돌아가기" title="목록으로 돌아가기">←</button>
         <span class="sh-emoji" id="shEmoji" aria-hidden="true">🍚</span>
         <div class="sh-name" id="shName">-</div>
+        <div class="sh-tags" id="shTags">
+          <span class="mstat b" id="shStTxt">제로페이</span><span class="mdot catdot" aria-hidden="true">·</span><span class="mcat" id="shCatTxt">한식</span><span class="mdot" aria-hidden="true">·</span><a class="sh-walk-link" id="shNaver" href="#" target="_blank" rel="noopener" aria-label="네이버 지도로 도보 길찾기">길찾기 ↗</a>
+        </div>
         <button class="sh-fav" id="shFavBtn" type="button" aria-pressed="false" aria-label="찜하기" title="찜"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.1s-7.1-4.3-7.1-9.9A4.1 4.1 0 0 1 12 7.4a4.1 4.1 0 0 1 7.1 2.8c0 5.6-7.1 9.9-7.1 9.9z"/></svg><span id="shFavTxt">찜</span></button>
         <button class="sh-close" id="shClose" type="button" aria-label="닫기" title="닫기">✕</button>
-      </div>
-      <!-- ② 2행(메타 1줄): 식권 상태 · 약 XXm(N분) · 카테고리 · 길찾기 (영업시간·별점은 여기 중복하지 않음) -->
-      <div class="sh-meta" id="shMeta">
-        <span class="mstat b" id="shStTxt">제로페이</span><span class="mdot" aria-hidden="true">·</span><span class="mtxt" id="shMetaTxt">약 57m(1분)</span><span class="mdot" aria-hidden="true">·</span><span class="mcat" id="shCatTxt">한식</span><span class="mdot" aria-hidden="true">·</span><a class="sh-walk-link" id="shNaver" href="#" target="_blank" rel="noopener" aria-label="네이버 지도로 도보 길찾기">길찾기 ↗</a>
       </div>
       <!-- 개인 상태 배지(✓ 가본 곳)만 — 영업시간 안내는 아래 영업시간 구역 보조 1줄로 모음 -->
       <div class="hpills" id="shHoursPills" hidden></div>
@@ -779,6 +819,6 @@ a{color:inherit;}
 </div>
 
 <script src="assets/maplibre-gl.js"></script>
-<script src="assets/app.js?v=16.6"></script>
+<script src="assets/app.js?v=16.7"></script>
 </body>
 </html>
