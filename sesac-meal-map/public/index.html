@@ -605,7 +605,8 @@ a{color:inherit;}
 
   /* 1/3 수준(37dvh, 최대 40% 이내) 초압축 상세 시트 + 핸들 드래그 확장(최대 88dvh) · 딤 없음 */
   /* v16.10: 모바일 헤더를 2줄로 압축·정돈 — 1행 [🍚 가게명 + (상태 · 카테고리)] … [♥][✕] / 구분선 / 2행 [영업시간 값 + 연필 아이콘] … [길찾기 ↗].
-     구분선↔글자 세로 패딩 8~10px · 밑줄·메뉴 세로 장식줄 제거 · 중복 평균 별점(.sh-avg)·기본 각주 숨김. 시트 높이 clamp(316px, 37dvh+4, 344px)로 390×844(316px)·390×729(316px) 스크롤 없이 별점·한 줄 후기·등록 노출 */
+     구분선↔글자 세로 패딩 8~10px · 밑줄·메뉴 세로 장식줄 제거 · 중복 평균 별점(.sh-avg)·기본 각주 숨김. 시트 높이 clamp(316px, 37dvh+4, 344px)로 390×844(316px)·390×729(316px) 스크롤 없이 별점·한 줄 후기·등록 노출.
+     타이포·색은 3단계: 가게명 18px 진한 먹색 / 본문(영업시간·메뉴명·버튼·길찾기) 13px 중간~진한 회색(#2b3038) / 보조(상태·카테고리·가격·라벨) 12px 차분한 회색(상태만 은은한 상태색) */
   .sheet{height:clamp(316px, calc(37dvh + 4px), 344px); transition:transform .26s cubic-bezier(.22,1,.36,1), height .26s cubic-bezier(.22,1,.36,1);}
   .sheet .sh-head{padding:0 0 10px;}
   .sheet .sh-title{display:flex; align-items:center; gap:8px; min-width:0;}
@@ -618,22 +619,28 @@ a{color:inherit;}
   .sheet .sh-fav{margin-left:auto;}
   .sheet .sh-when{padding:10px 0 10px;}
   .sheet .sh-hours{display:flex; align-items:center; gap:6px; min-width:0;}
-  .sheet .sh-hours-k{flex:none; font-size:12.5px; font-weight:600; color:var(--label-2); display:none;}
+  .sheet .sh-hours-k{flex:none; font-size:12px; font-weight:500; color:var(--label-3); display:none;}
   .sheet .sh-hours.is-none .sh-hours-k{display:inline;}   /* v16.10: 영업시간이 있을 땐 시간만, 미등록일 때만 '영업시간 미등록' */
-  .sheet .sh-hours-v{flex:0 1 auto; min-width:0;}
+  .sheet .sh-hours-v{flex:0 1 auto; min-width:0; font-size:13px; font-weight:500; color:#2b3038;}
+  .sheet .sh-hours-v.none{color:var(--label-3);}
   .sheet .sh-hours-tag{flex:none;}
   .sheet .sh-hours-b{flex:none; width:28px; height:28px; margin:0 -2px; padding:0; border-radius:999px; background:transparent; color:var(--label-3); display:grid; place-items:center; text-decoration:none;}
   .sheet .sh-hours-b:active{background:var(--fill); opacity:1;}
   .sheet .sh-edit-txt{display:none;}
   .sheet .sh-edit-ico{display:block; width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round;}
-  .sheet .sh-walk-m{display:inline-flex; align-items:center; flex:none; margin:-6px 0 -6px auto; padding:6px 0; font-size:12.5px; font-weight:600; color:var(--label); letter-spacing:-0.02em; text-decoration:none; white-space:nowrap;}
+  .sheet .sh-walk-m{display:inline-flex; align-items:center; flex:none; margin:-6px 0 -6px auto; padding:6px 0; font-size:13px; font-weight:600; color:#2b3038; letter-spacing:-0.02em; text-decoration:none; white-space:nowrap;}
   .sheet .sh-walk-m:active{opacity:.5;}
   .sheet .hpills{margin-top:8px;}
   .sheet .sh-facts{padding:8px 0;}
   .sheet .sh-menu-list .mrow:nth-child(even)::before{display:none;}
+  .sheet .sh-menu-list .mnm{font-size:13px; font-weight:600; color:#2b3038;}
+  .sheet .sh-menu-list .mpr{font-size:12px; font-weight:600; color:var(--label-2);}
+  .sheet .sh-menu-list .unreg{font-size:13px;}
+  .sheet .sh-subnote{font-size:12px;}
+  .sheet .sh-hours-aux{font-size:12px; font-weight:500;}
   .sheet .sh-verdict{padding:8px 0;}
   /* v16.10: 됨/안 됨/문 닫음 — 선택 안 된 버튼은 투명 배경 + 옅은 1px 테두리, 선택된 1개만 포인트 컬러 채움 */
-  .sheet .vb{background:transparent; color:var(--label-2); box-shadow:inset 0 0 0 1px rgba(17,17,17,.10);}
+  .sheet .vb{font-size:13px; background:transparent; color:#2b3038; box-shadow:inset 0 0 0 1px rgba(17,17,17,.10);}
   .sheet .vb.on{box-shadow:none; font-weight:700;}
   .sheet .vb.g.on{background:rgb(var(--c-g-bg)); color:rgb(var(--c-g-ink));}
   .sheet .vb.r.on{background:rgb(var(--c-r-bg)); color:rgb(var(--c-r-ink));}
@@ -642,7 +649,7 @@ a{color:inherit;}
   .sheet .sh-avg{display:none !important;}
   /* v16.10: 각주는 기본 시트에서 숨기고 시트를 위로 펼쳤을 때(expanded)만 보인다 */
   .sheet .sh-micro{display:none;}
-  .sheet.expanded .sh-micro{display:block; padding:10px 0 0;}
+  .sheet.expanded .sh-micro{display:block; padding:10px 0 0; font-size:12px;}
   .sheet.expanded{height:min(88dvh, calc(100dvh - 24px));}
   .sheet.dragging{transition:none;}
   .sheet .grab{position:sticky; top:0; z-index:6; width:auto; height:16px; margin:0 -16px; border-radius:0; background:var(--sheet-bg); display:flex; align-items:center; justify-content:center; touch-action:none; cursor:grab;}
