@@ -3505,6 +3505,12 @@
     var remaining=all.filter(function(d){return !used.some(function(u){return u.p.id===d.p.id||u.key===d.key})});
     if(!remaining.length)return;
     function prefer(fn){var found=remaining.filter(fn);if(found.length)remaining=found}
+    if(!S.f.q){
+      var meals=remaining.filter(function(d){
+        return /밥|국수|정식|식사|점심|덮밥|찌개|돈[까가]스|카츠|김밥|비빔|냉면|짜장|자장|짬뽕|쌀국|우동|라멘|라면|버거|설렁탕|곰탕|갈비탕|해장국|순대국|수제비|순두부|제육|카레|오므|파스타|샌드위치|샐러드|포케|뚝배기|국밥|볶음면|마라탕|백반|육개장|된장국|미역국/.test(d.name)&&(!d.price||d.price<=15000)
+      });
+      if(meals.length)remaining=meals;
+    }
     prefer(function(d){return !old.some(function(u){return u.key===d.key})});
     prefer(function(d){return !used.some(function(u){return u.family===d.family})});
     prefer(function(d){return !used.some(function(u){return u.p.cat===d.p.cat})});
@@ -3577,7 +3583,7 @@
       dishCamera={center:map.getCenter(),zoom:map.getZoom(),padding:map.getPadding()};
       dishView=document.createElement('section');dishView.id='dishMap';
       dishView.setAttribute('aria-label','오늘의 메뉴 지도');
-      appEl.appendChild(dishView);appEl.classList.add('dish-mode');
+      appEl.appendChild(dishView);appEl.scrollTop=0;appEl.scrollLeft=0;appEl.classList.add('dish-mode');
       map.on('move',dishPosition);map.on('resize',dishFit);
       dishView.onclick=function(e){
         var btn=e.target.closest('[data-dish]');if(!btn)return;
@@ -3603,6 +3609,8 @@
   document.addEventListener('keydown',function(e){if(dishView&&e.key==='Escape')dishExit()});
   var dishStyle=document.createElement('style');
   dishStyle.textContent=`
+  #app.dish-mode{overflow:clip!important}
+  #dishMap{overflow:clip}
   .dish-mode>:not(#map):not(#dishMap):not(.osm),.dish-mode #map .pin-layer{visibility:hidden!important;pointer-events:none!important}
   .dish-mode #map .pin-layer *{display:none!important}
   #dishMap{position:absolute;inset:0;z-index:900;pointer-events:none;color:#152035;letter-spacing:-.03em}
