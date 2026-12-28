@@ -1479,9 +1479,10 @@
     var cat = b.dataset.cat || null;
     if (!cat) {
       /* v16.2: 전체 — 선택(S.f.cat)·제외(S.f.excluded) 모두 비워 모든 칩을 neutral 로 */
+      var hadCatFilter = !!S.f.cat || S.f.excluded.size > 0;
       S.f.cat = null;
       S.f.excluded.clear();
-      trackEvent('filter_change', null, {filter: 'category', value: '전체', state: 'all'});
+      if (hadCatFilter) trackEvent('filter_change', null, {filter: 'category', value: '전체', state: 'all'});
       renderTabs();
       applyFilters();
       return;
