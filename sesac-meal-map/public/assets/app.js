@@ -2001,39 +2001,22 @@
     if (ni) focusNoScroll(ni);
   });
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && S.menuSheetOpen) closeMenuEdit(); });
-  // Local assets only. Register verified photos as {id, menu, file, credit, rights}.
-  // Use the exact menu name without the (대표) suffix. Include required attribution.
-  var mealPhotos=[];
-  function photoFor(p,selection){
-    var items=effectiveMenus(p).items;
-    var photos=mealPhotos.filter(function(x){
-      return x.id===p.id && x.rights && x.credit && /^[a-z0-9_-]+\.(jpg|webp|png)$/i.test(x.file) &&
-        items.some(function(m){return String(m[0]).replace(/\s*\((대표|식사|추천)\)/g,'').trim()===x.menu});
-    });
-    return selection ? photos.find(function(x){return x.menu===selection.name}) : photos[0];
-  }
   function renderSheet(p){
     var st = ST[p.status];
     /* v16.7: 노트북(>=900px)에서만 대표 이미지 히어로를 채운다 — 모바일은 hero 숨김·img src 미설정(1/3 초압축) */
     var img = $('#shImg');
     if (img) {
       if (isDesktop()) {
-        var photo=photoFor(p,dishes.find(function(d){return d.p.id===p.id}));
-        img.dataset.categorySrc=IMG_DIR + (p.catKey || 'default') + '.jpg';
-        img.dataset.categoryAlt=p.cat+' 대표 이미지 (카테고리 예시)';
-        var src=photo ? 'images/meals/'+photo.file : img.dataset.categorySrc;
+        var src = IMG_DIR + (p.catKey || 'default') + '.jpg';
         if (img.getAttribute('data-src') !== src) { img.setAttribute('data-src', src); img.removeAttribute('data-fallback'); img.src = src; }
-        img.alt=photo ? p.name+' '+photo.menu : img.dataset.categoryAlt;
+        img.alt = p.cat + ' 대표 이미지 (카테고리 예시)';
       } else {
         img.removeAttribute('src'); img.removeAttribute('data-src'); img.removeAttribute('data-fallback');
         img.alt = '';
       }
     }
     var heroCat = $('#shHeroCat');
-    if (heroCat) {
-      heroCat.dataset.category=p.cat;
-      heroCat.textContent=photo ? photo.menu+' · '+photo.credit : p.cat;
-    }
+    if (heroCat) heroCat.textContent = p.cat;
     var emEl = $('#shEmoji');
     if (emEl) emEl.textContent = pinEmoji(p);
     var catEl = $('#shCatTxt');
@@ -2067,13 +2050,6 @@
   var shImgEl = $('#shImg');
   if (shImgEl) shImgEl.addEventListener('error', function(){
     if (shImgEl.getAttribute('data-fallback') === '1') return;
-    if((shImgEl.getAttribute('src')||'').startsWith('images/meals/')){
-      var badge=$('#shHeroCat');
-      badge.textContent=badge.dataset.category;
-      shImgEl.alt=shImgEl.dataset.categoryAlt;
-      shImgEl.src=shImgEl.dataset.categorySrc;
-      return;
-    }
     shImgEl.setAttribute('data-fallback', '1');
     shImgEl.src = IMG_DIR + 'default.jpg';
   });
