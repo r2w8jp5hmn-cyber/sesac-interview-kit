@@ -735,7 +735,8 @@ a{color:inherit;}
 @media (max-width: 899.98px) and (prefers-reduced-motion: reduce){
   .sheet{transition-duration:.01ms !important;}
 }
-/* Menu draw stays on the current map. */
+.app:has(#mealActions){overflow:clip}
+ /* Menu draw stays on the current map. */
 #mealActions{position:absolute;z-index:435;left:calc((100% - var(--side-cur,0px))/2);bottom:calc(23px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:7px;white-space:nowrap;transition:left .32s}
 #mealActions button,#mealPins button{font-family:var(--sans);color:#fff;background:#17191e;border:1px solid #ffffff50;box-shadow:0 2px 5px #0002,0 5px 15px #0002;cursor:pointer;letter-spacing:-.025em}
 #mealActions button{height:46px;border-radius:25px;font-size:15px;font-weight:750}
@@ -988,6 +989,6 @@ a{color:inherit;}
 </div>
 
 <script src="assets/maplibre-gl.js"></script>
-<script src="assets/app.js?v=16.13-meal1"></script>
+<script src="assets/app.js?v=16.13-meal2"></script>
 </body>
 </html>

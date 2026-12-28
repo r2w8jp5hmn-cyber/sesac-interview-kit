@@ -3104,7 +3104,7 @@
       var match=matchedMenu(p);
       effectiveMenus(p).items.forEach(function(m){
         var name=String(m[0]||'').replace(/\s*\((대표|식사|추천)\)/g,'').trim();
-        if(!name || (match&&!String(m[0]).toLowerCase().includes(S.f.q)))return;
+        if(!name || /[2-9]\s*인분|[2-9]인\s*세트/.test(name) || (match&&!String(m[0]).toLowerCase().includes(S.f.q)))return;
         if(/추가|사이드|음료|콜라|소주|맥주|주류|공기밥|사리|아메리카노|라떼|에이드|^감자튀김|^계란후라이|^김치$|^볶음밥만|포장전용/.test(name))return;
         var key=name.replace(/\([^)]*\)|\s|대표|특선|점심|정식|세트|단품/g,'').toLowerCase()||name;
         var family=(key.match(/돈[까가]스|김치찌개|순두부|국밥|제육|비빔밥|초밥|햄버거|버거|쌀국수|냉면|칼국수|짬뽕|짜장|김밥|카레|삼겹살|순대국|부대찌개/)||[key])[0].replace('돈까스','돈가스').replace('햄버거','버거');
@@ -3175,11 +3175,17 @@
     if(!dishes.length)return;
     var camera=rouletteFitCamera();
     map.stop();
+    if(!isDesktop()){
+      camera.pad.bottom=82;
+      camera.pad.right=12;
+    }
     map.jumpTo({center:camera.center,zoom:camera.zoom,padding:camera.pad});
     dishPosition();
   }
   function drawMeals(){
     if(!map||!CAMPUS)return;
+    appEl.scrollTop=0;
+    appEl.scrollLeft=0;
     var all=dishOptions(), next=[];
     while(next.length<3){
       var pick=dishNext(all,next,dishes);
