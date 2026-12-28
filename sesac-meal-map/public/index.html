@@ -736,7 +736,7 @@ a{color:inherit;}
   .sheet{transition-duration:.01ms !important;}
 }
 </style>
-<link rel="stylesheet" href="assets/lunch-preview.css?v=1">
+<link rel="stylesheet" href="assets/lunch-preview.css?v=2">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -862,7 +862,7 @@ a{color:inherit;}
         <div class="sh-tags" id="shTags">
           <span class="mstat b" id="shStTxt">제로페이</span><span class="mdot catdot" aria-hidden="true">·</span><span class="mcat" id="shCatTxt">한식</span><span class="mdot" aria-hidden="true">·</span><a class="sh-walk-link" id="shNaver" href="#" target="_blank" rel="noopener" aria-label="네이버 지도로 도보 길찾기">길찾기 ↗</a>
         </div>
-        <button id="lpVisit">방문 표시</button><button class="sh-fav" id="shFavBtn" type="button" aria-pressed="false" aria-label="찜하기" title="찜"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.1s-7.1-4.3-7.1-9.9A4.1 4.1 0 0 1 12 7.4a4.1 4.1 0 0 1 7.1 2.8c0 5.6-7.1 9.9-7.1 9.9z"/></svg><span id="shFavTxt">찜</span></button>
+        <button class="sh-fav" id="shFavBtn" type="button" aria-pressed="false" aria-label="찜하기" title="찜"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.1s-7.1-4.3-7.1-9.9A4.1 4.1 0 0 1 12 7.4a4.1 4.1 0 0 1 7.1 2.8c0 5.6-7.1 9.9-7.1 9.9z"/></svg><span id="shFavTxt">찜</span></button>
         <button class="sh-close" id="shClose" type="button" aria-label="닫기" title="닫기">✕</button>
       </div>
       <!-- 개인 상태 배지(✓ 가본 곳)만 — 영업시간 안내는 아래 영업시간 구역 보조 1줄로 모음 -->
@@ -898,6 +898,11 @@ a{color:inherit;}
       </div>
     </div>
     <!-- ⑤ 됨 / 안 됨 / 문 닫음 -->
+    <section id="lpDetail">
+      <div class="lp-detail-line"><strong id="lpDistance"></strong><span id="lpRate"></span><button id="lpVisit">방문 표시</button></div>
+      <div id="lpPay"></div>
+      <button id="lpReturn" type="button">후보 다시 보기</button>
+    </section>
     <div class="sh-verdict">
       <button class="vb g" data-v="g" type="button">됨</button>
       <button class="vb r" data-v="r" type="button">안 됨</button>
@@ -969,6 +974,6 @@ a{color:inherit;}
 
 <dialog id="lpDialog" aria-labelledby="lpHeading"></dialog>
 <script src="assets/maplibre-gl.js"></script>
-<script src="assets/app.js?v=16.13-lunch1"></script>
+<script src="assets/app.js?v=16.13-lunch2"></script>
 </body>
 </html>

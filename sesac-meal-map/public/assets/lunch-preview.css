@@ -42,3 +42,22 @@
 @media(min-width:900px){.app{--side-w:clamp(360px,39vw,540px)}#lpList{display:none}#peek .row{padding:12px 20px}#peek .mname{font-size:16px}#peek .mmatch{font-size:15px}#peek .mmeta{font-size:13px}#sheet .sh-head{padding-top:18px}}
 @media(max-width:899.98px){#hdr .lp-cta{font-size:13px;padding-inline:10px}#hdr .filterstrip{margin-top:4px}#hdr .lp-bar{padding-top:4px}#peek.m-open{max-height:calc(100dvh - var(--hdr-b,150px) - 28px)}#peek .row{padding:10px 12px}#lpDialog{padding:14px}#lpDialog .lp-box{padding:11px}#lpDialog button,#lpDialog a{min-height:39px}}
 @media(prefers-color-scheme:dark){#lpDialog .lp-price,#peek .mmatch .mmn-p,#peek .maplink,#lpDialog .lp-badge,#peek .row.g .rstat{color:#85acff}}
+
+#lpDetail{flex:none;padding:10px 0 0;color:var(--label);font-size:14px}
+#lpDetail .lp-detail-line{display:flex;align-items:center;gap:9px}
+#lpVisit{margin-left:auto}
+#lpPay{font-size:13px;color:var(--label-2);line-height:1.4;margin:5px 0 10px;word-break:keep-all}
+#lpReturn{display:block;width:100%;padding:11px 5px;text-align:center;border-radius:11px;font-size:14px;font-weight:700;color:#244cbe;background:#edf2ff;cursor:pointer}
+#sheet .sh-rate{display:none!important}
+#sheet .sh-inner #shMenu{max-height:180px}
+@media(max-width:899.98px){
+ .lp-bar{justify-content:space-between;gap:4px}
+ .lp-bar button{font-size:12.5px;padding:5px 9px;min-height:34px}
+ #lpStats{margin:0}
+ #lpDetail{padding-top:7px;font-size:13px}
+ #lpPay{font-size:12px}
+ #sheet .sh-inner #shMenu{max-height:88px}
+ #sheet .sh-inner .sh-name{font-size:16px}
+ #sheet .sh-title{gap:5px}
+}
+@media(max-width:370px){.lp-bar button{padding-inline:5px;font-size:12px}.lp-bar{gap:2px}#hdr .lp-cta{font-size:12px;padding-inline:7px}}

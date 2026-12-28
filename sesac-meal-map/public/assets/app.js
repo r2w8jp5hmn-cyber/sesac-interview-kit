@@ -1246,7 +1246,7 @@
 
   /* ---------- v16.6: 모바일 실시간 검색 결과 드롭다운(#peek.m-open) ---------- */
   function mobileSearchActive(){
-    return !isDesktop() && (!!S.f.qRaw||(lp&&lp.list)) && S.searchOpen !== false && !appEl.classList.contains('sheet-open');
+    return !isDesktop() && (!!S.f.qRaw||!!(lp&&lp.list)) && S.searchOpen !== false && !appEl.classList.contains('sheet-open');
   }
   function syncSearchPanel(){
     if (!peekEl) return;
@@ -1994,7 +1994,7 @@
     /* v16.7: 노트북(>=900px)에서만 대표 이미지 히어로를 채운다 — 모바일은 hero 숨김·img src 미설정(1/3 초압축) */
     var img = $('#shImg');
     if (img) {
-      if (isDesktop()) {
+      if (isDesktop() && !$('#lpDetail')) {
         var src = IMG_DIR + (p.catKey || 'default') + '.jpg';
         if (img.getAttribute('data-src') !== src) { img.setAttribute('data-src', src); img.removeAttribute('data-fallback'); img.src = src; }
         img.alt = p.cat + ' 대표 이미지 (카테고리 예시)';
@@ -2022,6 +2022,10 @@
       else { heroStar.textContent = ''; heroStar.hidden = true; }
     }
     $('#shName').textContent = p.name;
+    $('#lpDistance').textContent = '도보 '+walkOf(p)+'분 · '+distOf(p)+'m';
+    $('#lpRate').textContent=rcN>0 ? '★ '+fmtAvg(ratingAvg(p))+' ('+rcN+')' : '';
+    $('#lpPay').textContent=({g:'비플식권 결제 성공 제보가 있어요.',b:'제로페이 결제 이력만 있어요. 식권은 미확인입니다.',y:'가맹점 등록만 확인됐어요.',r:'식권 결제 거절 제보가 있어요.'})[p.status]||'결제 여부 미확인';
+    $('#lpReturn').textContent=lp.ids.length?'후보 다시 보기':'다른 점심 추천받기';
     /* v15: 찜 버튼 상태 (이름을 고른 사람의 찜 목록) */
     renderFavBtn(p);
     var stEl = $('#shStTxt');
@@ -3451,10 +3455,11 @@
   }
   function lpRefresh(){
     $('#lpDay').textContent=lpDayNames[lp.day]+' 12–13시';
+    $('#lpOptions').title='점심 필터 · 영업일, 가격, 제외할 종류, 안 가본 곳';
     $('#lpFive').setAttribute('aria-pressed',String(lp.walk));
-    $('#lpOptions').textContent=lp.budget?fmt(lp.budget)+'원 이하':'점심 필터';
+    $('#lpOptions').textContent=lp.budget?(isDesktop()?fmt(lp.budget)+'원 이하':(lp.budget/10000)+'만원↓'):'점심 필터';
     $('#lpOptions').setAttribute('aria-pressed',String(!!lp.budget||lp.fresh));
-    $('#lpStats').textContent=lp.sample?'저장본 · 기록':'테스트 · 기록';
+    $('#lpStats').textContent=isDesktop()?(lp.sample?'저장본 · 기록':'테스트 · 기록'):'기록';
     $('#lpList').textContent=mobileSearchActive()?'지도':'목록';
     $('#lpLaunch').textContent=lp.ids.length?'후보 다시 보기':'오늘 뭐 먹지?';
   }
@@ -3554,6 +3559,10 @@
   $('#lpStats').onclick=lpStats;
   $('#lpList').onclick=function(){lp.list=!mobileSearchActive();S.searchOpen=lp.list;renderPeek();lpRefresh()};
   $('#lpLaunch').onclick=function(){if(lp.ids.length&&lpPool().some(function(p){return lp.ids.includes(p.id)}))lpResults();else lpDraw(false)};
+  $('#lpReturn').onclick=function(){
+    if(lp.ids.some(function(mid){return lpPool().some(function(p){return p.id===mid})}))lpResults();
+    else lpDraw(false);
+  };
   $('#lpVisit').onclick=function(){var mid=S.sel;if(!mid)return;
     if(S.nameVisited.has(mid))S.nameVisited.delete(mid);else S.nameVisited.add(mid);
     lpSave('visited',Array.from(S.nameVisited));afterMeChange()};
@@ -3562,6 +3571,7 @@
   var lpSearchTimer;
   qEl.addEventListener('input',function(){lp.ids=[];lpRefresh();clearTimeout(lpSearchTimer);lpSearchTimer=setTimeout(function(){lpTrack('search')},400)});
   $('#qClear').addEventListener('click',function(){lp.ids=[];lpRefresh()});
+  window.addEventListener('resize',lpRefresh);
   lpRefresh();
 
   start();
