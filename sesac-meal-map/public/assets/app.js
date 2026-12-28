@@ -2001,22 +2001,39 @@
     if (ni) focusNoScroll(ni);
   });
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && S.menuSheetOpen) closeMenuEdit(); });
+  // Local assets only. Register verified photos as {id, menu, file, credit, rights}.
+  // Use the exact menu name without the (대표) suffix. Include required attribution.
+  var mealPhotos=[];
+  function photoFor(p,selection){
+    var items=effectiveMenus(p).items;
+    var photos=mealPhotos.filter(function(x){
+      return x.id===p.id && x.rights && x.credit && /^[a-z0-9_-]+\.(jpg|webp|png)$/i.test(x.file) &&
+        items.some(function(m){return String(m[0]).replace(/\s*\((대표|식사|추천)\)/g,'').trim()===x.menu});
+    });
+    return selection ? photos.find(function(x){return x.menu===selection.name}) : photos[0];
+  }
   function renderSheet(p){
     var st = ST[p.status];
     /* v16.7: 노트북(>=900px)에서만 대표 이미지 히어로를 채운다 — 모바일은 hero 숨김·img src 미설정(1/3 초압축) */
     var img = $('#shImg');
     if (img) {
       if (isDesktop()) {
-        var src = IMG_DIR + (p.catKey || 'default') + '.jpg';
+        var photo=photoFor(p,dishes.find(function(d){return d.p.id===p.id}));
+        img.dataset.categorySrc=IMG_DIR + (p.catKey || 'default') + '.jpg';
+        img.dataset.categoryAlt=p.cat+' 대표 이미지 (카테고리 예시)';
+        var src=photo ? 'images/meals/'+photo.file : img.dataset.categorySrc;
         if (img.getAttribute('data-src') !== src) { img.setAttribute('data-src', src); img.removeAttribute('data-fallback'); img.src = src; }
-        img.alt = p.cat + ' 대표 이미지 (카테고리 예시)';
+        img.alt=photo ? p.name+' '+photo.menu : img.dataset.categoryAlt;
       } else {
         img.removeAttribute('src'); img.removeAttribute('data-src'); img.removeAttribute('data-fallback');
         img.alt = '';
       }
     }
     var heroCat = $('#shHeroCat');
-    if (heroCat) heroCat.textContent = p.cat;
+    if (heroCat) {
+      heroCat.dataset.category=p.cat;
+      heroCat.textContent=photo ? photo.menu+' · '+photo.credit : p.cat;
+    }
     var emEl = $('#shEmoji');
     if (emEl) emEl.textContent = pinEmoji(p);
     var catEl = $('#shCatTxt');
@@ -2050,6 +2067,13 @@
   var shImgEl = $('#shImg');
   if (shImgEl) shImgEl.addEventListener('error', function(){
     if (shImgEl.getAttribute('data-fallback') === '1') return;
+    if((shImgEl.getAttribute('src')||'').startsWith('images/meals/')){
+      var badge=$('#shHeroCat');
+      badge.textContent=badge.dataset.category;
+      shImgEl.alt=shImgEl.dataset.categoryAlt;
+      shImgEl.src=shImgEl.dataset.categorySrc;
+      return;
+    }
     shImgEl.setAttribute('data-fallback', '1');
     shImgEl.src = IMG_DIR + 'default.jpg';
   });
@@ -3098,41 +3122,55 @@
   }
   /* v16.7: 목록의 '지도' 버튼은 네이버 지도 외부 링크(새 탭)로 바뀌어 focusListed(내부 이동) 삭제 */
   var dishes=[], dishView=$('#mealPins'), mealButton=$('#fabRandom');
+  // Keep only this tab's last three draws. Closing the pins does not reset variety.
+  var mealHistory=[];
+  function mealEligible(name){
+    var n=name.replace(/\s/g,'');
+    if(!n || /추가|사이드|음료|콜라|소주|맥주|주류|공기밥|사리|아메리카노|라떼|에이드|감자튀김|계란후라이|^(김치|볶음밥만)$|포장전용|예약|밀키트/.test(n))return false;
+    if(/(?:[2-9]|\d{2,})인|한마리|반마리|\((특대|대|중|소)\)|[광우]어-중|빙수|꽈배기|도넛|핫도그|^(계란|달걀)말이/.test(n))return false;
+    // Positive match avoids filling narrow filters with meat cuts, snacks or whole chickens.
+    return /밥|국수|정식|식사|점심|찌개|돈[까가]스|카츠|비빔|냉면|짜장|자장|짬뽕|쌀국|우동|라멘|라면|버거|설[렁농]탕|곰탕|갈비탕|해장국|순대국|순댓국|수제비|칼제비|순두부|제육|카레|오므|파스타|샌드위치|샐러드|포케|뚝배기|볶음면|마라탕|백반|육개장|된장국|미역국|동태탕|대구탕|내장탕|도가니탕|삼계탕|추어탕|소면|낙곱새|뷔페|부페|떡볶이|고등어구이|삼치구이|가자미구이|닭갈비|죽$/.test(n);
+  }
   function dishOptions(){
     var out=[];
-    randomCandidates(null).filter(function(p){return p.status==='g'||p.status==='b'}).forEach(function(p){
+    randomCandidates(null).forEach(function(p){
+      if(p.status!=='g' && p.status!=='b')return;
       var match=matchedMenu(p);
       effectiveMenus(p).items.forEach(function(m){
         var name=String(m[0]||'').replace(/\s*\((대표|식사|추천)\)/g,'').trim();
-        if(!name || /[2-9]\s*인분|[2-9]인\s*세트/.test(name) || (match&&!String(m[0]).toLowerCase().includes(S.f.q)))return;
-        if(/추가|사이드|음료|콜라|소주|맥주|주류|공기밥|사리|아메리카노|라떼|에이드|^감자튀김|^계란후라이|^김치$|^볶음밥만|포장전용/.test(name))return;
+        if(!mealEligible(name) || (match&&!String(m[0]).toLowerCase().includes(S.f.q)))return;
         var key=name.replace(/\([^)]*\)|\s|대표|특선|점심|정식|세트|단품/g,'').toLowerCase()||name;
-        var family=(key.match(/돈[까가]스|김치찌개|순두부|국밥|제육|비빔밥|초밥|햄버거|버거|쌀국수|냉면|칼국수|짬뽕|짜장|김밥|카레|삼겹살|순대국|부대찌개/)||[key])[0].replace('돈까스','돈가스').replace('햄버거','버거');
+        key=key.replace(/돈까스/g,'돈가스').replace(/자장/g,'짜장').replace(/순댓국/g,'순대국');
+        var family=(key.match(/부대찌개|돈가스|카츠|김치찌개|순두부|순대국|국밥|제육|비빔밥|초밥|버거|쌀국수|냉면|칼국수|칼제비|짬뽕|짜장|김밥|카레|삼계탕|해장국|떡볶이|닭갈비|설농탕|백반/)||[key])[0];
+        if(family==='카츠')family='돈가스';
+        if(family==='칼제비')family='칼국수';
         out.push({p:p,name:name,key:key,family:family,price:m[1]});
       });
     });
     return out;
   }
-  function dishNext(all,used,old){
+  function dishNext(all,used){
     var remaining=all.filter(function(d){return !used.some(function(u){return u.p.id===d.p.id||u.key===d.key})});
     if(!remaining.length)return;
     function prefer(fn){var found=remaining.filter(fn);if(found.length)remaining=found}
-    if(!S.f.q){
-      var meals=remaining.filter(function(d){
-        return /밥|국수|정식|식사|점심|덮밥|찌개|돈[까가]스|카츠|김밥|비빔|냉면|짜장|자장|짬뽕|쌀국|우동|라멘|라면|버거|설렁탕|곰탕|갈비탕|해장국|순대국|수제비|순두부|제육|카레|오므|파스타|샌드위치|샐러드|포케|뚝배기|국밥|볶음면|마라탕|백반|육개장|된장국|미역국/.test(d.name)&&(!d.price||d.price<=15000)
-      });
-      if(meals.length)remaining=meals;
+    // Relax one preference at a time when a filter leaves few options.
+    function avoid(group,field){
+      prefer(function(d){return !group.some(function(u){
+        return field==='store'?u.p.id===d.p.id:u[field]===d[field];
+      })});
     }
-    prefer(function(d){return !old.some(function(u){return u.key===d.key})});
-    prefer(function(d){return !used.some(function(u){return u.family===d.family})});
+    mealHistory.forEach(function(group){avoid(group,'key')});
+    avoid(used,'family');
+    mealHistory.forEach(function(group){avoid(group,'family');avoid(group,'store')});
+    if(!S.f.q)prefer(function(d){return !d.price||d.price<=15000});
     prefer(function(d){return !used.some(function(u){return u.p.cat===d.p.cat})});
     prefer(function(d){return !used.some(function(u){return hav(u.p.lat,u.p.lon,d.p.lat,d.p.lon)<65})});
-    var keys=Array.from(new Set(remaining.map(function(d){return d.key})));
-    var key=keys[Math.floor(Math.random()*keys.length)];
-    prefer(function(d){return d.key===key});
+    // Sample families first so ten burger variants don't get ten votes.
+    var families=Array.from(new Set(remaining.map(function(d){return d.family})));
+    var family=families[Math.floor(Math.random()*families.length)];
+    prefer(function(d){return d.family===family});
     return remaining[Math.floor(Math.random()*remaining.length)];
   }
-
   function dishPosition(){
     if(!dishes.length)return;
     var w=mapEl.clientWidth-mapPadRight(),top=hdrBottomPx()+8,h=mapEl.clientHeight,cp=map.project([CAMPUS.lon,CAMPUS.lat]);
@@ -3188,7 +3226,7 @@
     appEl.scrollLeft=0;
     var all=dishOptions(), next=[];
     while(next.length<3){
-      var pick=dishNext(all,next,dishes);
+      var pick=dishNext(all,next);
       if(!pick)break;
       next.push(pick);
     }
@@ -3198,6 +3236,8 @@
     if(S.sel!=null){if(isDesktop())backToListDesktop();else closeSheet();}
     hideToast();
     dishes=next;
+    mealHistory.unshift(next);
+    mealHistory.length=Math.min(3,mealHistory.length);
     appEl.classList.add('meal-active');
     mealButton.querySelector('span').textContent='다시 뽑기';
     $('#mealClose').hidden=false;
