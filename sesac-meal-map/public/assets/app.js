@@ -3196,6 +3196,43 @@
     map.jumpTo({center:camera.center,zoom:camera.zoom,padding:camera.pad});
     dishPosition();
   }
+  function mealEmoji(d){
+    var rules=[
+      [/버거/,'🍔'],[/김밥/,'🍙'],[/초밥/,'🍣'],[/카레/,'🍛'],[/파스타/,'🍝'],
+      [/샐러드|포케/,'🥗'],[/샌드위치/,'🥪'],[/생선|고등어|삼치|가자미/,'🐟'],
+      [/돈[까가]스|카츠|제육|불고기/,'🥩'],[/닭갈비/,'🍗'],[/낙곱새|낙지/,'🐙'],
+      [/냉면|국수|칼제비|짜장|자장|짬뽕|우동|라멘|라면|소면|볶음면/,'🍜'],
+      [/찌개|순두부|뚝배기|탕|국밥|해장국|순대국|순댓국|수제비|육개장/,'🍲'],
+      [/밥|백반|뷔페|부페|정식/,'🍚'],[/떡볶이/,'🍢']
+    ];
+    var hit=rules.find(function(pair){return pair[0].test(d.name)});
+    return hit?hit[1]:pinEmoji(d.p);
+  }
+  function mealReel(d,i,btn){
+    var slot=document.createElement('span'),strip=document.createElement('span');
+    slot.className='meal-slot';
+    slot.setAttribute('aria-hidden','true');
+    slot.appendChild(strip);
+    var finalIcon=mealEmoji(d);
+    var icons=['🍣','🍚','🍔','🍲','🍝','🍛','🥗','🍜','🍗','🍙','🥩'];
+    var count=prefersReducedMotion()?0:8+i;
+    function add(icon){
+      var cell=document.createElement('span');
+      cell.textContent=icon;
+      strip.appendChild(cell);
+    }
+    for(var k=0;k<count;k++)add(icons.filter(function(icon){return icon!==finalIcon})[(k+i*4)%10]);
+    add(finalIcon);
+    btn.appendChild(slot);
+    if(!count)return;
+    btn.style.setProperty('--stop',(900+i*150)+'ms');
+    btn.style.setProperty('--travel',(-32*count)+'px');
+    btn.classList.add('rolling');
+    strip.addEventListener('animationend',function(){
+      btn.classList.remove('rolling');
+      strip.replaceChildren(strip.lastElementChild);
+    },{once:true});
+  }
   function drawMeals(){
     if(!map||!CAMPUS)return;
     appEl.scrollTop=0;
@@ -3218,15 +3255,19 @@
     mealButton.querySelector('span').textContent='다시 뽑기';
     $('#mealClose').hidden=false;
     dishView.innerHTML='<svg width="100%" height="100%" aria-hidden="true"></svg>';
-    dishes.forEach(function(d){
+    dishes.forEach(function(d,i){
       var btn=document.createElement('button');
       btn.type='button';
       btn.className='dish-tile';
       btn.title=d.p.name;
-      btn.textContent=d.name;
+      mealReel(d,i,btn);
+      var copy=document.createElement('span');
+      copy.className='meal-copy';
+      copy.textContent=d.name;
+      btn.appendChild(copy);
       var meta=document.createElement('small');
       meta.textContent=(d.price>0?fmt(d.price)+'원':'가격 미확인')+' · 도보 '+walkOf(d.p)+'분';
-      btn.appendChild(meta);
+      copy.appendChild(meta);
       btn.onclick=function(){openSheet(d.p.id);};
       dishView.appendChild(btn);
     });
