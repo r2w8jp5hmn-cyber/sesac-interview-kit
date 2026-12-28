@@ -383,6 +383,7 @@
     /* v16.7: 지도 빈 곳 클릭 → 선택 해제(모바일: 상세 시트 닫기 + 말풍선·경로 해제 / 데스크톱: 상세 패널을 목록으로 되돌리고 말풍선·경로 해제).
        핀·라벨·말풍선 클릭은 onPinLayerClick 이 stopPropagation 하므로 여기로 오지 않는다. */
     map.on('click', function(){
+      if(dishView)return;
       if (Date.now() - pinMultiTouchEndAt < 400) return;
       if (isDesktop()) {
         if (S.sel != null) { backToListDesktop(); return; }
@@ -2022,10 +2023,11 @@
       else { heroStar.textContent = ''; heroStar.hidden = true; }
     }
     $('#shName').textContent = p.name;
-    $('#lpDistance').textContent = '도보 '+walkOf(p)+'분 · '+distOf(p)+'m';
+    var selectedDish=lp.ids.includes(p.id)&&dishes.find(function(d){return d.p.id===p.id});
+    $('#lpDistance').textContent = (selectedDish?selectedDish.name+' · ':'')+'도보 '+walkOf(p)+'분 · '+distOf(p)+'m';
     $('#lpRate').textContent=rcN>0 ? '★ '+fmtAvg(ratingAvg(p))+' ('+rcN+')' : '';
     $('#lpPay').textContent=({g:'비플식권 결제 성공 제보가 있어요.',b:'제로페이 결제 이력만 있어요. 식권은 미확인입니다.',y:'가맹점 등록만 확인됐어요.',r:'식권 결제 거절 제보가 있어요.'})[p.status]||'결제 여부 미확인';
-    $('#lpReturn').textContent=lp.ids.length?'후보 다시 보기':'다른 점심 추천받기';
+    $('#lpReturn').textContent=lp.ids.length?'메뉴 지도 보기':'다른 점심 추천받기';
     /* v15: 찜 버튼 상태 (이름을 고른 사람의 찜 목록) */
     renderFavBtn(p);
     var stEl = $('#shStTxt');
@@ -3461,7 +3463,7 @@
     $('#lpOptions').setAttribute('aria-pressed',String(!!lp.budget||lp.fresh));
     $('#lpStats').textContent=isDesktop()?(lp.sample?'저장본 · 기록':'테스트 · 기록'):'기록';
     $('#lpList').textContent=mobileSearchActive()?'지도':'목록';
-    $('#lpLaunch').textContent=lp.ids.length?'후보 다시 보기':'오늘 뭐 먹지?';
+    $('#lpLaunch').textContent=lp.ids.length?'메뉴 지도 보기':'오늘 뭐 먹지?';
   }
   function lpShow(title,html){
     lpDlg.innerHTML=`<div class="lp-line"><strong class="lp-heading" id="lpHeading">${title}</strong><button data-lp="close" aria-label="닫기">✕</button></div>${html}`;
@@ -3481,41 +3483,149 @@
       '<div class="lp-line"><button data-lp="reset">초기화</button><button class="lp-cta" data-lp="close">'+listedPlaces().length+'곳 보기</button></div>');
   }
   function lpPool(){return randomCandidates(null).filter(function(p){
-    return p.status!=='y' && lpMenu(p) && ![111,203,241].includes(p.id);
+    return ['g','b'].includes(p.status) && lpMenu(p) && ![111,203,241].includes(p.id);
   })}
-  function lpChoose(pool,used){
-    var diverse=pool.filter(function(p){return !used.some(function(q){return q.cat===p.cat})});
-    if(diverse.length)pool=diverse;
-    return pool[Math.floor(Math.random()*pool.length)];
+  var dishes=[], dishView=null, dishCamera;
+  function dishOptions(){
+    var out=[];
+    lpPool().forEach(function(p){
+      var match=matchedMenu(p);
+      effectiveMenus(p).items.forEach(function(m){
+        var name=String(m[0]||'').replace(/\s*\((대표|식사|추천)\)/g,'').trim();
+        if(!name || (lp.budget&&!(m[1]>0&&m[1]<=lp.budget)) || (match&&!String(m[0]).toLowerCase().includes(S.f.q)))return;
+        if(/추가|사이드|음료|콜라|소주|맥주|주류|공기밥|사리|아메리카노|라떼|에이드|^감자튀김|^계란후라이|^김치$|^볶음밥만|포장전용/.test(name))return;
+        var key=name.replace(/\([^)]*\)|\s|대표|특선|점심|정식|세트|단품/g,'').toLowerCase()||name;
+        var family=(key.match(/돈[까가]스|김치찌개|순두부|국밥|제육|비빔밥|초밥|햄버거|버거|쌀국수|냉면|칼국수|짬뽕|짜장|김밥|카레|삼겹살|순대국|부대찌개/)||[key])[0].replace('돈까스','돈가스').replace('햄버거','버거');
+        out.push({p:p,name:name,key:key,family:family,price:m[1]});
+      });
+    });
+    return out;
+  }
+  function dishNext(all,used,old){
+    var remaining=all.filter(function(d){return !used.some(function(u){return u.p.id===d.p.id||u.key===d.key})});
+    if(!remaining.length)return;
+    function prefer(fn){var found=remaining.filter(fn);if(found.length)remaining=found}
+    prefer(function(d){return !old.some(function(u){return u.key===d.key})});
+    prefer(function(d){return !used.some(function(u){return u.family===d.family})});
+    prefer(function(d){return !used.some(function(u){return u.p.cat===d.p.cat})});
+    prefer(function(d){return !used.some(function(u){return hav(u.p.lat,u.p.lon,d.p.lat,d.p.lon)<65})});
+    var keys=Array.from(new Set(remaining.map(function(d){return d.key})));
+    var key=keys[Math.floor(Math.random()*keys.length)];
+    prefer(function(d){return d.key===key});
+    return remaining[Math.floor(Math.random()*remaining.length)];
   }
   function lpDraw(again){
-    var pool=lpPool(),prev=lp.ids,chosen=[];
-    while(chosen.length<Math.min(3,pool.length)){
-      var remaining=pool.filter(function(p){return chosen.indexOf(p)<0});
-      var fresh=remaining.filter(function(p){return !prev.includes(p.id)});
-      chosen.push(lpChoose(fresh.length?fresh:remaining,chosen));
-    }
-    lp.ids=chosen.map(function(p){return p.id});
+    var all=dishOptions(),old=again?dishes:[],next=[];
+    while(next.length<3){var d=dishNext(all,next,old);if(!d)break;next.push(d)}
+    dishes=next;lp.ids=dishes.map(function(d){return d.p.id});
     lpTrack(again?'random_reroll':'random_open',lp.ids[0],'random');
     lpResults();
   }
-  function lpResults(){
-    var pool=lpPool();
-    lp.ids=lp.ids.filter(function(id){return pool.some(function(p){return p.id===id})});
-    lpRefresh();
-    if(!lp.ids.length){lpShow('조건에 맞는 후보가 없어요','<p class="lp-info">메뉴가 등록된 식당 중 식권 성공 또는 제로페이 결제 이력이 있는 곳에서 골라요. 평점 3점 미만과 포장·간식 전문점은 제외합니다.</p><button class="lp-footer" data-lp="reset">검색과 필터 초기화</button>');return}
-    var html=lp.ids.map(function(id,i){
-      var p=BYID.get(id),mm=lpMenu(p);
-      return `<div class="lp-box ${i===0?'lp-main':''}">
-        ${i===0?'<div class="lp-badge">오늘의 추천</div>':''}
-        <button class="lp-name" data-lp="detail" data-val="${id}">${esc(p.name)}</button>
-        <div class="lp-choice">${esc(mm[0])} <b class="lp-price">${mm[1]?esc(fmt(mm[1]))+'원':'가격 미확인'}</b></div>
-        <div class="lp-k">${esc(p.cat)} · 도보 ${walkOf(p)}분 · ${esc(ST[p.status].short)}</div>
-        <div class="lp-line">${pool.length>lp.ids.length?lpBtn('swap','이곳만 교체',false,i):lpBtn('detail','상세 보기',false,id)}
-        <a class="lp-cta" data-lp="go" data-val="${id}" target="_blank" rel="noopener noreferrer" href="${esc(naverUrl(p))}">길찾기</a></div></div>`;
-    }).join('');
-    lpShow('여기 어때요?',html+(pool.length>1?'<button class="lp-footer" data-lp="again">다시 뽑기</button>':''));
+  function dishExit(){
+    if(!dishView)return;
+    map.off('move',dishPosition);map.off('resize',dishFit);
+    dishView.remove();dishView=null;
+    appEl.classList.remove('dish-mode');
+    map.stop();map.jumpTo(dishCamera);schedulePinLayout();lpRefresh();
+    $('#lpLaunch').focus({preventScroll:true});
   }
+  function dishFit(){
+    if(!dishView)return;
+    var points=[CAMPUS].concat(dishes.map(function(d){return d.p}));
+    var w=mapEl.clientWidth,h=mapEl.clientHeight;
+    var xy=points.map(function(p){return map.project([p.lon,p.lat])});
+    var xs=xy.map(function(p){return p.x}),ys=xy.map(function(p){return p.y});
+    var x=Math.min.apply(null,xs),y=Math.min.apply(null,ys),dx=Math.max.apply(null,xs)-x,dy=Math.max.apply(null,ys)-y;
+    var zoom=map.getZoom()+Math.log2(Math.min(Math.max(110,w-210)/Math.max(1,dx),Math.max(110,h-295)/Math.max(1,dy)));
+    map.stop();map.jumpTo({padding:{left:0,right:0,top:0,bottom:0},center:map.unproject([x+dx/2,y+dy/2]),zoom:Math.min(17.45,zoom)});
+    dishPosition();
+  }
+  function dishPosition(){
+    if(!dishView)return;
+    var w=mapEl.clientWidth,h=mapEl.clientHeight,cp=map.project([CAMPUS.lon,CAMPUS.lat]);
+    var used=[{x:cp.x-41,y:cp.y-18,w:82,h:36}],lines='';
+    var campus=dishView.querySelector('.dish-school');
+    campus.style.transform='translate('+cp.x+'px,'+cp.y+'px) translate(-50%,-50%)';
+    dishes.forEach(function(d,i){
+      var pt=map.project([d.p.lon,d.p.lat]),el=dishView.querySelectorAll('.dish-tile')[i];
+      var a=el.offsetWidth,b=el.offsetHeight,score=Infinity,best;
+      el.hidden=false;
+      if(pt.x<0||pt.x>w||pt.y<0||pt.y>h){el.style.visibility='hidden';return}
+      el.style.visibility='visible';
+      for(var j=0;j<6;j++)for(var k=0;k<12;k++){
+        var t=k*Math.PI/6,xx=Math.min(w-a-8,Math.max(8,pt.x-a/2+Math.sin(t)*(a/2+14+j*29))),yy=Math.min(h-b-84,Math.max(75,pt.y-b/2-Math.cos(t)*(b/2+15+j*29)));
+        var cost=Math.hypot(xx+a/2-pt.x,yy+b/2-pt.y)+k*.7;
+        if(pt.x>xx-6&&pt.x<xx+a+6&&pt.y>yy-6&&pt.y<yy+b+6)cost+=2000;
+        used.forEach(function(r){cost+=50*Math.max(0,Math.min(xx+a,r.x+r.w)+6-Math.max(xx,r.x))*Math.max(0,Math.min(yy+b,r.y+r.h)+6-Math.max(yy,r.y))});
+        if(cost<score){score=cost;best={x:xx,y:yy,w:a,h:b}}
+      }
+      used.push(best);el.style.transform='translate('+Math.round(best.x)+'px,'+Math.round(best.y)+'px)';
+      lines+='<path d="M'+pt.x+' '+pt.y+' L'+(best.x+a/2)+' '+(best.y+b/2)+'" stroke="#2454cb" stroke-width="2"/><circle cx="'+pt.x+'" cy="'+pt.y+'" r="6" fill="#2454cb" stroke="white" stroke-width="2"/>';
+    });
+    dishView.querySelector('svg').innerHTML=lines;
+  }
+  function lpResults(){
+    var all=dishOptions();
+    dishes=dishes.filter(function(d){return lp.ids.includes(d.p.id)&&all.some(function(a){return a.key===d.key&&a.p.id===d.p.id})});
+    lp.ids=dishes.map(function(d){return d.p.id});lpRefresh();
+    if(!dishes.length){dishExit();lpShow('조건에 맞는 메뉴가 없어요','<p class="lp-info">점심 메뉴가 등록된 식당 중 식권 성공 또는 제로페이 결제 이력이 있는 곳에서 골라요.</p><button class="lp-footer" data-lp="reset">검색과 필터 초기화</button>');return}
+    if(!dishView){
+      dismissMobileSearch();
+      if(S.sel!=null){if(isDesktop())backToListDesktop();else closeSheet()}
+      if(S.hot!=null)clearHot();
+      clearRoute();map.stop();
+      dishCamera={center:map.getCenter(),zoom:map.getZoom(),padding:map.getPadding()};
+      dishView=document.createElement('section');dishView.id='dishMap';
+      dishView.setAttribute('aria-label','오늘의 메뉴 지도');
+      appEl.appendChild(dishView);appEl.classList.add('dish-mode');
+      map.on('move',dishPosition);map.on('resize',dishFit);
+      dishView.onclick=function(e){
+        var btn=e.target.closest('[data-dish]');if(!btn)return;
+        var i=Number(btn.dataset.i),action=btn.dataset.dish;
+        if(action==='exit')return dishExit();
+        if(action==='fit')return dishFit();
+        if(action==='again')return lpDraw(true);
+        if(action==='open'){var id=dishes[i].p.id;dishExit();openSheet(id);return}
+        if(action==='swap'){
+          var next=dishNext(dishOptions().filter(function(a){return a.key!==dishes[i].key}),dishes.filter(function(_,j){return j!==i}),dishes);
+          if(next){dishes[i]=next;lp.ids[i]=next.p.id;lpTrack('random_reroll',next.p.id,'random');lpResults()}
+        }
+      };
+    }
+    dishView.innerHTML=`<svg aria-hidden="true"></svg><span class="dish-school">● 캠퍼스</span>
+    <div class="dish-top"><button data-dish="exit">← 전체 지도</button><b>오늘 뭐 먹지?</b><button data-dish="fit">모아 보기</button></div>
+    `+dishes.map(function(d,i){
+      var swap=all.some(function(a){return !dishes.some(function(u,j){return u.key===a.key||(i!==j&&u.p.id===a.p.id)})});
+      return `<div class="dish-tile"><button data-dish="open" data-i="${i}"><strong>${esc(d.name)}</strong><span>${d.price?fmt(d.price)+'원':'가격 미확인'} · 도보 ${walkOf(d.p)}분</span></button>${swap?'<button data-dish="swap" data-i="'+i+'" aria-label="'+esc(d.name)+' 교체">↻ 교체</button>':''}</div>`;
+    }).join('')+`<div class="dish-bottom"><button data-dish="again">메뉴 다시 뽑기 ↻</button></div>`;
+    dishFit();dishView.querySelector('[data-dish="exit"]').focus({preventScroll:true});
+  }
+  document.addEventListener('keydown',function(e){if(dishView&&e.key==='Escape')dishExit()});
+  var dishStyle=document.createElement('style');
+  dishStyle.textContent=`
+  .dish-mode>:not(#map):not(#dishMap):not(.osm),.dish-mode #map .pin-layer{visibility:hidden!important;pointer-events:none!important}
+  .dish-mode #map .pin-layer *{display:none!important}
+  #dishMap{position:absolute;inset:0;z-index:900;pointer-events:none;color:#152035;letter-spacing:-.03em}
+  #dishMap svg{position:absolute;inset:0;width:100%;height:100%}
+  #dishMap button{font:inherit;font-size:14px;letter-spacing:inherit;font-weight:650;color:inherit;background:white;border:0;cursor:pointer;pointer-events:auto;padding:0 12px;min-height:40px;border-radius:13px}
+  #dishMap button:hover{background:#edf3ff;color:#1749bd}
+  #dishMap button:focus-visible{outline:3px solid #f29535;outline-offset:-3px}
+  .dish-top,.dish-bottom{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:space-between;z-index:5}
+  .dish-top,.dish-tile,.dish-bottom,.dish-school{background:white;border-radius:17px;box-shadow:0 4px 18px #152e5524,0 1px 3px #152e5514}
+  .dish-top{top:12px;width:min(480px,95%);padding:5px;font-size:16px}
+  #dishMap .dish-top button{color:#2454cb;font-size:13px;background:#eff4ff}
+  .dish-bottom{bottom:max(26px,env(safe-area-inset-bottom))}
+  #dishMap .dish-bottom button{color:white;background:#2454cb;min-height:46px;padding:0 25px;font-size:15px}
+  .dish-school,.dish-tile{position:absolute;left:0;top:0}
+  .dish-school{background:#192740;color:white;font-size:13px;font-weight:bold;padding:8px 12px}
+  .dish-tile{width:min(192px,44vw);text-align:center;border:1.5px solid #3564d7;overflow:hidden;pointer-events:auto}
+  #dishMap .dish-tile button{display:block;width:100%;border-radius:0;padding:10px 4px}
+  #dishMap .dish-tile strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:17px;line-height:1.25;word-break:keep-all;overflow-wrap:anywhere}
+  #dishMap .dish-tile span{display:block;color:#3f5575;margin-top:4px;font-size:13px}
+  #dishMap .dish-tile button[data-dish=swap]{background:#eff4ff;font-size:13px;color:#204cb4;padding:4px;min-height:34px}
+  @media(max-width:500px){#dishMap .dish-tile strong{font-size:15px}#dishMap .dish-tile span{font-size:12px}#dishMap .dish-top button{padding:0 8px}.dish-top{font-size:15px}}
+  `;
+  document.head.appendChild(dishStyle);
   function lpStats(){
     var vals=lp.runs.filter(function(r){return r.first!=null}).map(function(r){return r.first}).sort(function(a,b){return a-b});
     var n=vals.length,mid=n?((vals[Math.floor(n/2)]+vals[Math.floor((n-1)/2)])/2000).toFixed(1)+'초':'아직 없음';
@@ -3540,13 +3650,6 @@
     if(action==='close')return lpDlg.close();
     if(action==='go'){lpTrack('map_click',k,'random');return}
     if(action==='begin'){lpDlg.close();lpReset();lpBegin();return}
-    if(action==='again')return lpDraw(true);
-    if(action==='detail'){lpDlg.close();dismissMobileSearch();openSheet(k);return}
-    if(action==='swap'){
-      var rest=lpPool().filter(function(p){return !lp.ids.includes(p.id)});
-      if(rest.length)lp.ids[k]=lpChoose(rest,lp.ids.filter(function(_,i){return i!==k}).map(function(id){return BYID.get(id)})).id;
-      lpTrack('random_reroll',lp.ids[k],'random');return lpResults();
-    }
     if(action==='reset'){lpReset();lpDlg.close();return}
     if(action==='price')lp.budget=k;
     if(action==='day')lp.day=k;
