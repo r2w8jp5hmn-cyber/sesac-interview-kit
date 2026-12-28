@@ -12,6 +12,43 @@
   var esc = function(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
 
   /* 상태 5단계: 🟢 비플식권 성공 · 🔵 제로페이 최근 결제 · 🟡 가맹점 등록 · 🔴 결제 거절 · ⚪ 문 닫음(제보) */
+  /* =====================================================================
+     행동 로그(/api/event) — 2026-12-24 지도 v2 전환(10ea716) 때 빠진 수집 복구 (v16.14)
+     · api/event.js · lib/db.js cleanEvent 스키마 그대로: {user_key, session_id, event_name, merchant_id, meta}
+     · 기기 키는 이전 버전(v16.13 이전)과 같은 localStorage 'sesac_meal_uid' 재사용, 세션 키는 탭마다 'sesac_meal_sid'
+     · UI를 막지 않는 비동기 fetch(keepalive) · 실패해도 토스트·콘솔 에러 없이 조용히 무시
+     ===================================================================== */
+  var TRACK_UID = '', TRACK_SID = '';
+  try { TRACK_UID = localStorage.getItem('sesac_meal_uid') || ''; } catch (e) { TRACK_UID = ''; }
+  if (!TRACK_UID) {
+    try { TRACK_UID = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12)); }
+    catch (e) { TRACK_UID = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12); }
+    try { localStorage.setItem('sesac_meal_uid', TRACK_UID); } catch (e) {}
+  }
+  try { TRACK_SID = sessionStorage.getItem('sesac_meal_sid') || ''; } catch (e) { TRACK_SID = ''; }
+  if (!TRACK_SID) {
+    try { TRACK_SID = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('s' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)); }
+    catch (e) { TRACK_SID = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+    try { sessionStorage.setItem('sesac_meal_sid', TRACK_SID); } catch (e) {}
+  }
+  function trackEvent(name, merchantId, meta){
+    try {
+      fetch('/api/event', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          user_key: TRACK_UID,
+          session_id: TRACK_SID,
+          event_name: name,
+          merchant_id: (merchantId == null ? null : merchantId),
+          meta: meta || {}
+        }),
+        keepalive: true,
+        cache: 'no-store'
+      }).catch(function(){});
+    } catch (e) {}
+  }
+
   var ST = {
     g: {t:'비플식권 성공', label:'비플식권', short:'성공', cls:'g'},
     b: {t:'제로페이 결제', label:'제로페이', short:'결제', cls:'b'},
@@ -41,6 +78,7 @@
   if (window.matchMedia && window.matchMedia('(min-width: 900px)').matches) appEl.classList.add('side-open');
 
   var CAMPUS = null, CATS = [], PLACES = [], BYID = new Map();
+  var DETAIL_SRC = 'detail';            /* 상세로 들어온 경로 — 상세 시트 지도 버튼 클릭의 map_click source('detail'|'random') */
   var REAL_INFO = null;                  /* assets/real_info.json — 실 DB merchant_id 키, 정적 조회 맵 */
   var gpsMarkerObj = null, gpsEl = null, hotEl = null, hotMarkerObj = null, hotRingId = null;
   var map = null, booted = false, lastZoomBucket = null, dataSeq = 0;
@@ -582,7 +620,7 @@
     var id = Number(t.getAttribute('data-pin-id'));
     if (!id) return;
     if (S.sel === id && S.hot == null) return;      /* 같은 매장 재탭: 시트 유지 */
-    openSheet(id);
+    openSheet(id, 'pin');
   }
 
   function pinItemHtml(p, active){
@@ -1328,6 +1366,7 @@
       e.preventDefault();
       var gp = BYID.get(Number(go.dataset.map));
       if (gp) {
+        trackEvent('map_click', gp.id, {source: 'list'});
         var url = naverUrl(gp);
         var win = window.open(url, '_blank', 'noopener,noreferrer');
         if (win) { try { win.opener = null; } catch (err) {} }
@@ -1339,7 +1378,7 @@
     /* v16.7: 행 클릭 → 상세 패널/시트 열기 + 점선 경로(drawRoute) + 검정 말풍선.
        지도 카메라(center/zoom)는 절대 움직이지 않는다(현재 화면 그대로) */
     dismissMobileSearch();
-    openSheet(id);
+    openSheet(id, 'list');
   });
 
   /* ---------- header controls ---------- */
@@ -1404,6 +1443,7 @@
     if (b.dataset.sort) {
       if (S.sort === b.dataset.sort) return;
       S.sort = b.dataset.sort;
+      trackEvent('filter_change', null, {filter: 'sort', value: S.sort});
       renderTabs();
       renderPeek();
       toast(S.sort === 'rating' ? '별점 높은 순으로 정렬했어요' : '가까운 순으로 정렬했어요');
@@ -1417,6 +1457,7 @@
     if (S.f.dist === dist) return;
     cancelRoulette();
     S.f.dist = dist;
+    trackEvent('filter_change', null, {filter: 'radius', value: String(dist)});
     renderTabs();
     syncRadiusStyle();
     applyFilters();
@@ -1440,6 +1481,7 @@
       /* v16.2: 전체 — 선택(S.f.cat)·제외(S.f.excluded) 모두 비워 모든 칩을 neutral 로 */
       S.f.cat = null;
       S.f.excluded.clear();
+      trackEvent('filter_change', null, {filter: 'category', value: '전체', state: 'all'});
       renderTabs();
       applyFilters();
       return;
@@ -1457,6 +1499,8 @@
       /* 1번째 클릭: neutral → selected (단일 선택, 제외 집합은 그대로) */
       S.f.cat = cat;
     }
+    var catState = S.f.excluded.has(cat) ? 'excluded' : (S.f.cat === cat ? 'selected' : 'neutral');
+    trackEvent('filter_change', null, {filter: 'category', value: cat, state: catState});
     renderTabs();
     applyFilters();
   });
@@ -1465,6 +1509,7 @@
     if (!b) return;
     cancelRoulette();
     S.show[b.dataset.st] = !S.show[b.dataset.st];
+    trackEvent('filter_change', null, {filter: 'status', value: b.dataset.st, active: !!S.show[b.dataset.st]});
     renderTabs();
     applyFilters();
   });
@@ -1479,6 +1524,7 @@
   var meBtnEl = $('#meBtn');
   if (meBtnEl) meBtnEl.addEventListener('click', function(){ S.pendingFav = null; openNameSheet(); });
   var qEl = $('#q'), searchWrapEl = $('#searchWrap'), qClearEl = $('#qClear');
+  var searchTrackTimer = null;
   function syncQClear(){
     if (searchWrapEl) searchWrapEl.classList.toggle('q-nonempty', qEl.value.length > 0);
   }
@@ -1489,6 +1535,15 @@
     S.searchOpen = true;
     syncQClear();
     applyFilters();
+    if (searchTrackTimer) { clearTimeout(searchTrackTimer); searchTrackTimer = null; }
+    if (S.f.qRaw) {
+      searchTrackTimer = setTimeout(function(){
+        searchTrackTimer = null;
+        var cur = S.f.qRaw;
+        if (!cur) return;
+        trackEvent('search', null, {q: cur.slice(0, 40), results: listedPlaces().length});
+      }, 500);
+    }
   });
   if (qClearEl) qClearEl.addEventListener('click', function(e){
     e.preventDefault(); e.stopPropagation();
@@ -2290,10 +2345,13 @@
     se.classList.remove('expanded', 'dragging');
     se.style.height = '';
   }
-  function openSheet(id){
+  function openSheet(id, src){
     cancelRoulette();
     var p = BYID.get(id);
     if (!p) return;
+    var fromRandom = (src !== 'list') && (RAND.winnerId != null && RAND.winnerId === id);
+    DETAIL_SRC = fromRandom ? 'random' : 'detail';
+    trackEvent('merchant_open', id, {source: fromRandom ? 'random' : (src || 'pin')});
     if (S.hot !== id) { S.hot = null; hideHotRing(); }      // 다른 핀을 직접 열면 랜덤 강조는 해제
     S.sel = id;
     hideToast();
@@ -2337,6 +2395,13 @@
     closeSheet();
   });
   $('#scrim').addEventListener('click', closeSheet);
+  /* 상세 시트의 '길찾기 ↗' 네이버 지도 링크(모바일 #shNaverM · 데스크톱 #shNaver) — 새 탭으로 열리며 map_click 기록 */
+  $$('.sh-walk-link').forEach(function(a){
+    a.addEventListener('click', function(){
+      if (S.sel == null) return;
+      trackEvent('map_click', S.sel, {source: DETAIL_SRC === 'random' ? 'random' : 'detail'});
+    });
+  });
 
   /* ---------- v16.7: 모바일 상세 시트 1/3 수준(37dvh) 초압축 · 핸들 드래그로 위로 확장 · 입력 포커스 시 확장 ---------- */
   function sheetPeekH(){ return Math.max(296, Math.min(344, Math.round(window.innerHeight * 0.37))); }
@@ -2625,7 +2690,7 @@
     if (S.sel != null) { var sp = BYID.get(S.sel); if (sp) renderSheet(sp); }
   }
   function toggleQuick(kind){
-    if (S.quick === kind) { S.quick = null; applyFilters(); return; }
+    if (S.quick === kind) { S.quick = null; trackEvent('filter_change', null, {filter: 'mode', value: 'all'}); applyFilters(); return; }
     if (kind === 'fav' && !S.me) { S.pendingFav = null; toast('이름을 고르면 내 찜을 모아 볼 수 있어요'); openNameSheet(); return; }
     var set = kind === 'fav' ? favSet() : visitedSet(), cnt = 0;
     for (var i = 0; i < PLACES.length; i++) { var p = PLACES[i]; if (baseOk(p) && set.has(p.id)) cnt++; }
@@ -2634,6 +2699,7 @@
       return;
     }
     S.quick = kind;
+    trackEvent('filter_change', null, {filter: 'mode', value: kind});
     applyFilters();
   }
   function offerLinkToast(name){
@@ -2652,6 +2718,7 @@
       S.favBusy = false;
       if (S.me === name && Array.isArray(j.favorites)) S.nameFavs = new Set(j.favorites.map(Number));
       afterMeChange();
+      trackEvent('fav_toggle', mid, {active: !!on});
       if (!quiet) toast(on ? (name + ' 이름으로 찜했어요') : '찜을 해제했어요');
       return true;
     }).catch(function(e){
@@ -2986,6 +3053,7 @@
      · 당첨 순간: 말풍선 3회 감쇠 바운스 · 핀 자리 펄스 링 2회 · 짧은 진동 1회 · 하단 토스트 1줄
      ===================================================================== */
   var ROU = {active: false, timer: null, fitTimer: null, seq: 0, log: [], hops: [], winner: null, startedAt: 0, endedAt: 0};
+  var RAND = {winnerId: null, rerolls: 0};   /* v16.14: 랜덤 뽑기 로그 — 같은 당첨에서 다시 뽑으면 random_reroll, 새로 열면 random_open */
   var ROU_ZOOM_OUT = 0.4;   /* v16.7: 데스크톱 랜덤 뷰를 − 방향으로 살짝 더 축소(반경 원 둘레 여유 24% 안팎) */
   var ROU_DELAYS = [75, 82, 90, 102, 118, 140, 168, 212, 265, 340];   /* 합 1592ms — 75~90ms 시작 → 212~340ms 마무리 */
   function cancelRoulette(){
@@ -3061,6 +3129,10 @@
   }
   function rouletteFinale(p){
     ROU.active = false; ROU.winner = p.id; ROU.endedAt = Math.round(performance.now() - ROU.startedAt);
+    var isReroll = !!ROU.reroll;
+    RAND.rerolls = isReroll ? RAND.rerolls + 1 : 0;
+    RAND.winnerId = p.id;
+    trackEvent(isReroll ? 'random_reroll' : 'random_open', p.id, {reroll_count: RAND.rerolls, pool_size: ROU.pool || 0});
     showHotRing(p, true);                  /* 펄스 링 2회 포함 */
     var it = pinItems.get(p.id);
     if (it && it.bub && !prefersReducedMotion()) {
@@ -3087,6 +3159,8 @@
     hideToast(); clearRoute();
     var cand = randomCandidates(prevHot);        /* 현재 반경·상태 칩·카테고리·검색어·13시 이후 숨김 그대로 */
     if (!cand.length) { S.hot = null; hideHotRing(); refreshPins(); markHotRow(); toast('조건에 맞는 곳이 없어요 · 반경이나 상태 칩을 넓혀 보세요'); return; }
+    ROU.reroll = (prevHot != null && prevHot === RAND.winnerId);
+    ROU.pool = cand.length;
     S.hot = null; hideHotRing(); refreshPins(); markHotRow();   /* 전체 뷰로 맞추는 동안 말풍선 없음 */
     setPeek(false);
 
@@ -3245,7 +3319,7 @@
   }
 
   window.__meal = {
-    version: 'v16.13',
+    version: 'v16.14',
     state: S,
     places: function(){ return PLACES; },
     map: function(){ return map; },
@@ -3427,5 +3501,6 @@
     if (pinMultiTouch) { pinMultiTouch = false; pinMultiTouchEndAt = Date.now(); }
   }, {passive: true});
 
+  trackEvent('page_view', null, {});
   start();
 })();
