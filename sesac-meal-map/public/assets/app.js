@@ -3150,8 +3150,27 @@
   }
   /* v16.7: 목록의 '지도' 버튼은 네이버 지도 외부 링크(새 탭)로 바뀌어 focusListed(내부 이동) 삭제 */
   var dishes=[], dishView=$('#mealPins'), mealButton=$('#fabRandom');
-  // Keep only this tab's last three draws. Closing the pins does not reset variety.
-  var mealHistory=[];
+  // Keep only recommendation keys in the tab. Reloading or closing the pins
+  // must not restart the draw. Filters still use the current live candidate set.
+  var drawKey='meal-map:draws:v2', mealHistory=[];
+  try{
+    var savedDraws=JSON.parse(sessionStorage.getItem(drawKey)||'[]');
+    if(Array.isArray(savedDraws))mealHistory=savedDraws.filter(function(d){
+      return d && typeof d.key==='string' && typeof d.family==='string' && d.id!=null;
+    }).slice(0,600);
+  }catch(e){}
+  function rememberMeals(next){
+    mealHistory=next.map(function(d){return {id:d.p.id,key:d.key,family:d.family}})
+      .concat(mealHistory).slice(0,600);
+    try{sessionStorage.setItem(drawKey,JSON.stringify(mealHistory))}catch(e){}
+  }
+  function mealAges(){
+    var ages={key:new Map(),family:new Map(),id:new Map()};
+    mealHistory.forEach(function(d,i){
+      Object.keys(ages).forEach(function(k){if(!ages[k].has(d[k]))ages[k].set(d[k],i)});
+    });
+    return ages;
+  }
   function mealEligible(name){
     var n=name.replace(/\s/g,'');
     if(!n || /추가|사이드|음료|콜라|소주|맥주|주류|공기밥|사리|아메리카노|라떼|에이드|감자튀김|계란후라이|^(김치|볶음밥만)$|포장전용|예약|밀키트/.test(n))return false;
@@ -3177,23 +3196,40 @@
     });
     return out;
   }
-  function dishNext(all,used){
-    var remaining=all.filter(function(d){return !used.some(function(u){return u.p.id===d.p.id||u.key===d.key})});
+  function dishNext(all,used,ages){
+    var remaining=all.filter(function(d){
+      return !used.some(function(u){return u.p.id===d.p.id || u.key===d.key});
+    });
     if(!remaining.length)return;
-    function prefer(fn){var found=remaining.filter(fn);if(found.length)remaining=found}
-    // Relax one preference at a time when a filter leaves few options.
-    function avoid(group,field){
-      prefer(function(d){return !group.some(function(u){
-        return field==='store'?u.p.id===d.p.id:u[field]===d[field];
-      })});
+    function prefer(fn){
+      var found=remaining.filter(fn);
+      if(found.length)remaining=found;
     }
-    mealHistory.forEach(function(group){avoid(group,'key')});
-    avoid(used,'family');
-    mealHistory.forEach(function(group){avoid(group,'family');avoid(group,'store')});
+    function age(d,k){
+      var v=ages[k].get(k==='id'?d.p.id:d[k]);
+      return v===undefined?Infinity:v;
+    }
+    function oldest(k){
+      var max=Math.max.apply(null,remaining.map(function(d){return age(d,k)}));
+      // Shuffle among the oldest few so later rounds do not replay in order.
+      var band=max>=24?6:0;
+      prefer(function(d){return age(d,k)>=max-band});
+    }
+    // Keep the lunch price preference, including when the inexpensive pool rotates.
     if(!S.f.q)prefer(function(d){return !d.price||d.price<=15000});
-    prefer(function(d){return !used.some(function(u){return u.p.cat===d.p.cat})});
+    prefer(function(d){return age(d,'key')===Infinity});
+    prefer(function(d){return age(d,'key')>=3});
+    prefer(function(d){return age(d,'key')>=9});
+    prefer(function(d){return !used.some(function(u){return u.family===d.family})});
+    prefer(function(d){return age(d,'id')>=9});
+    prefer(function(d){return age(d,'family')>=9});
+    prefer(function(d){return age(d,'id')===Infinity});
+    prefer(function(d){return age(d,'family')===Infinity});
+    // Once exhausted, rotate older options without a hard reset.
+    oldest('key');
+    prefer(function(d){return age(d,'id')>=24});
+    prefer(function(d){return age(d,'family')>=18});
     prefer(function(d){return !used.some(function(u){return hav(u.p.lat,u.p.lon,d.p.lat,d.p.lon)<65})});
-    // Sample families first so ten burger variants don't get ten votes.
     var families=Array.from(new Set(remaining.map(function(d){return d.family})));
     var family=families[Math.floor(Math.random()*families.length)];
     prefer(function(d){return d.family===family});
@@ -3330,9 +3366,9 @@
     if(!map||!CAMPUS)return;
     appEl.scrollTop=0;
     appEl.scrollLeft=0;
-    var all=dishOptions(), next=[];
+    var all=dishOptions(), next=[], ages=mealAges();
     while(next.length<3){
-      var pick=dishNext(all,next);
+      var pick=dishNext(all,next,ages);
       if(!pick)break;
       next.push(pick);
     }
@@ -3342,8 +3378,7 @@
     if(S.sel!=null){if(isDesktop())backToListDesktop();else closeSheet();}
     hideToast();
     dishes=next;
-    mealHistory.unshift(next);
-    mealHistory.length=Math.min(3,mealHistory.length);
+    rememberMeals(next);
     appEl.classList.add('meal-active');
     mealButton.querySelector('span').textContent='다시 뽑기';
     $('#mealClose').hidden=false;

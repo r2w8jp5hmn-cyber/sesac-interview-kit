@@ -767,7 +767,11 @@ a{color:inherit;}
 .meal-active .pin-item.meal-source{visibility:hidden}
 .app.meal-active:not(.sheet-open) .toast{bottom:calc(80px + env(safe-area-inset-bottom))}
 @media(min-width:900px){
-  .list-meal{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--label);font-weight:550}
+  .row .mline1{margin-bottom:3px}
+  .row .mmeta{font-size:12.5px;color:#565e6b;gap:6px}
+  .list-meal{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:400}
+  .list-meal [aria-hidden]{font-size:11px;vertical-align:1px}
+  .list-price{font-size:12px;font-weight:400}
   .list-price,.list-walk,.mmeta .sep{flex:none}
   .list-walk{font-size:12px}
   .mline1 .mrate{font-size:11.5px}
@@ -1015,6 +1019,6 @@ a{color:inherit;}
 </div>
 
 <script src="assets/maplibre-gl.js"></script>
-<script src="assets/app.js?v=16.13-meal7"></script>
+<script src="assets/app.js?v=16.13-meal8"></script>
 </body>
 </html>
