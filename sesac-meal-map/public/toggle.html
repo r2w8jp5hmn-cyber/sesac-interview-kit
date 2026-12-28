@@ -72,7 +72,7 @@ frame.onload=()=>{
       const walk=orig.querySelector('.list-walk')||orig.lastElementChild;
       if(!walk)return;
       const title=node('span','alternate-title'+(meal?'':' missing'),'');
-      title.append(node('strong','',meal?meal.textContent:'메뉴 미등록'));
+      title.append(node('strong','',meal?meal.textContent.replace(/^(?:\p{Extended_Pictographic}[\uFE0F\u200D\p{Emoji_Modifier}]*\s*)+/u,''):'메뉴 미등록'));
       if(price)title.append(node('span','price',price.textContent));
       title.title=title.textContent+' · '+name.textContent;
       name.after(title);
