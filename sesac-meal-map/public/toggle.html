@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>식권지도 · 가게명 / 메뉴명 보기 시안</title>
+<style>body{margin:0}iframe{display:block;width:100%;height:100dvh;border:0}</style>
+<template id="switch">
+  <div class="name-switch" role="group" aria-label="목록 표시 기준">
+    <button type="button" data-mode="store" aria-pressed="true" aria-label="가게 이름으로 보기">
+      <svg viewBox="0 0 24 24"><path d="M4 10v10h16V10M5 4h14l2.5 6a3.2 3.2 0 0 1-6.3 0 3.2 3.2 0 0 1-6.4 0 3.2 3.2 0 0 1-6.3 0L5 4ZM10 20v-5h4v5"/></svg>가게명
+    </button>
+    <button type="button" data-mode="menu" aria-pressed="false" aria-label="메뉴 이름으로 보기">
+      <svg viewBox="0 0 24 24"><path d="M3 3v5c0 4 7 4 7 0V3M6.5 3v18M19 21V3c-3 1-4.5 5-4.5 11H19"/></svg>메뉴명
+    </button>
+  </div>
+</template>
+<template id="css"><style>
+.name-switch,.alternate-title,.alternate-meta{display:none}
+@media(min-width:900px){
+  #peekCtl{justify-content:space-between;gap:8px}
+  #sortSeg{gap:13px}
+  .name-switch{display:flex;align-items:center;position:relative;isolation:isolate;padding:3px;border-radius:11px;background:rgba(35,44,66,.075)}
+  .name-switch:before{content:"";position:absolute;inset:3px auto 3px 3px;width:calc(50% - 3px);border-radius:8px;background:white;box-shadow:0 1px 3px #141b2c23,0 0 0 1px #141b2c06;z-index:-1;transition:transform .18s ease-out}
+  .menu-mode .name-switch:before{transform:translateX(100%)}
+  .name-switch button{border:0;background:none;display:flex;align-items:center;justify-content:center;gap:5px;padding:0;width:81px;height:30px;font:inherit;font-size:13px;letter-spacing:-.025em;font-weight:600;color:#636975;cursor:pointer}
+  .name-switch button[aria-pressed=true]{font-weight:750;color:#17191c}
+  .name-switch button:focus-visible{outline:2px solid #275ec3;border-radius:8px}
+  .name-switch svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+  #peekList .row .mmeta{display:none}
+  #peekList .alternate-meta{display:flex;min-width:0;flex:1;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;color:#565e6b;font-size:12.5px}
+  .alternate-meta .secondary{overflow:hidden;text-overflow:ellipsis}
+  .alternate-meta .time{flex:none}
+  #peekList .mline1{height:22px;gap:6px}
+  #peekList .msub{height:20px}
+  .menu-mode #peekList .mname{display:none}
+  .menu-mode .alternate-title{display:flex;flex:1;align-items:baseline;gap:6px;min-width:0;white-space:nowrap}
+  .alternate-title strong{overflow:hidden;text-overflow:ellipsis;font-size:15.5px;line-height:1.35;letter-spacing:-.02em}
+  .alternate-title .price{flex:none;color:#454d5a;font-size:12.5px;font-weight:550}
+  .alternate-title.missing strong{font-size:14px;color:#616977;font-weight:500}
+  .store-mode .for-menu,.menu-mode .for-store{display:none}
+  .menu-mode .mrate{max-width:74px;overflow:hidden;white-space:nowrap}
+}
+@media(prefers-reduced-motion:reduce){.name-switch:before{transition:none}}
+</style></template>
+<iframe title="새싹 금천 식권지도" id="mapPreview"></iframe>
+<script>
+const frame=document.getElementById('mapPreview');
+frame.onload=()=>{
+  const doc=frame.contentDocument, panel=doc.getElementById('peek'),list=doc.getElementById('peekList');
+  if(!panel||!list||doc.querySelector('.name-switch'))return;
+  doc.head.append(document.getElementById('css').content.cloneNode(true));
+  doc.getElementById('peekCtl').prepend(document.getElementById('switch').content.cloneNode(true));
+  const control=panel.querySelector('.name-switch');
+  function setMode(mode){
+    panel.classList.toggle('menu-mode',mode==='menu');
+    panel.classList.toggle('store-mode',mode==='store');
+    control.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+  }
+  control.onclick=e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.mode)};
+  setMode('store');
+  function node(tag,cls,value){
+    const el=doc.createElement(tag);el.className=cls;el.textContent=value;return el;
+  }
+  function decorate(){
+    const places=new Map((frame.contentWindow.__mealPlaces||[]).map(p=>[String(p.id),p]));
+    list.querySelectorAll('.row[data-id]').forEach(row=>{
+      if(row.querySelector('.alternate-title'))return;
+      const p=places.get(row.dataset.id), name=row.querySelector('.mname'), orig=row.querySelector('.mmeta');
+      if(!p||!orig||!name)return;
+      const meal=orig.querySelector('.list-meal'),price=orig.querySelector('.list-price');
+      const walk=orig.querySelector('.list-walk')||orig.lastElementChild;
+      if(!walk)return;
+      const title=node('span','alternate-title'+(meal?'':' missing'),'');
+      title.append(node('strong','',meal?meal.textContent:'메뉴 미등록'));
+      if(price)title.append(node('span','price',price.textContent));
+      title.title=title.textContent+' · '+name.textContent;
+      name.after(title);
+      const meta=node('span','alternate-meta','');
+      meta.append(node('span','for-store secondary',p.cat+(frame.contentWindow.__mealState.gps?'':'  ·  약 '+p.dist+'m')),node('span','for-menu secondary',name.textContent),node('span','time','·  '+walk.textContent));
+      orig.after(meta);
+      const rate=row.querySelector('.mrate');
+      if(rate){rate.title=rate.textContent;const parts=rate.textContent.split(' · ');if(parts.length>1){rate.textContent=parts[0];rate.append(node('span','for-store',' · '+parts[1]))}}
+    });
+  }
+  new MutationObserver(decorate).observe(list,{childList:true});
+  decorate();
+};
+frame.src='./';
+</script></html>
