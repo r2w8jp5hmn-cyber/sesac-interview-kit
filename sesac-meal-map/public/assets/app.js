@@ -22,7 +22,7 @@
   var STATUS_RANK = {g:0, b:1, y:2, r:3, c:4};
   var CATKEY = {'한식':'korean','중식':'chinese','일식':'japanese','양식':'western','분식·간편식':'snack','치킨·피자':'chicken'};
   var CAT_SHORT = {'분식·간편식':'분식','치킨·피자':'치킨','카페·제과':'카페'};
-  var IMG_DIR = 'images/categories/';
+
   var POLL_MS = 15000;
   var NICK_KEY = 'sesac_meal_nick';      /* 실서비스(main)와 같은 닉네임 키 — v2는 읽기만 한다 */
   var UID_KEY = 'smm_anon_id';           /* 익명 기기 키 — 첫 저장 때 1회 생성, X-User 로 전송 */
@@ -1134,6 +1134,17 @@
   function refreshPins(){ syncPins(); }
 
   /* ---------- peek list ---------- */
+  function displayMenu(p,match){
+    var items=effectiveMenus(p).items.filter(function(m){return m && String(m[0]||'').trim()});
+    var m=match || items.find(function(m){return /\(대표\)/.test(m[0])}) ||
+      items.find(function(m){return mealEligible(String(m[0]))}) || items[0];
+    if(!m)return null;
+    return {name:String(m[0]).replace(/\s*\(대표\)/g,'').trim(),price:Number(m[1]),p:p};
+  }
+  function displayEmoji(d){
+    var hit=[[/피자/,'🍕'],[/초밥|회 |참치회/,'🍣'],[/삼겹|갈비살|곱창구이|왕갈비|족발/,'🥩'],[/빙수/,'🍧'],[/꽈배기|도넛/,'🍩'],[/닭갈비|치킨/,'🍗']].find(function(r){return r[0].test(d.name)});
+    return hit?hit[1]:mealEmoji(d);
+  }
   function rowHtml(p){
     var distTxt = (S.gps ? '내 위치 ' : '약 ') + distOf(p) + 'm';
     var sep = '<span class="sep">·</span>';
@@ -1149,7 +1160,13 @@
     var lateEl = isLateOpen(p) ? '<span class="mlate" title="점심 불가 · 13시 이후 오픈">13시 이후 오픈</span>' : '';
     var mm = matchedMenu(p);
     var mmHtml = '';
-    if (mm) {
+    var desktop=isDesktop();
+    var meal=desktop && displayMenu(p,mm);
+    if(meal){
+      meta='<span class="list-meal" title="'+esc(meal.name)+'"><span aria-hidden="true">'+displayEmoji(meal)+'</span> '+esc(meal.name)+'</span>'+
+        '<span class="list-price">'+(meal.price>0 && isFinite(meal.price)?esc(fmt(meal.price))+'원':'가격 미확인')+'</span>'+sep+
+        '<span class="list-walk">도보 '+walkOf(p)+'분</span>';
+    }else if (mm) {
       var mmPrice = (mm[1] != null && isFinite(Number(mm[1])) && Number(mm[1]) > 0) ? '<span class="mmn-p">' + esc(fmt(mm[1])) + '원</span>' : '';
       mmHtml = '<div class="mmatch"><span class="mmk">메뉴</span><span class="mmn">' + esc(mm[0]) + '</span>' + mmPrice + '</div>';
     }
@@ -1157,12 +1174,13 @@
       '<div class="mline1">' +
         '<span class="mname rn">' + esc(p.name) + '</span>' + lateEl +
         (flags ? '<span class="mflags">' + flags + '</span>' : '') +
+        (desktop && rate ? '<span class="mrate">'+esc(rate)+'</span>' : '') +
         '<span class="rstat ' + p.status + '">' + ST[p.status].short + '</span>' +
       '</div>' +
       mmHtml +
       '<div class="msub rmeta">' +
         '<span class="mmeta">' + meta + '</span>' +
-        (rate ? '<span class="mrate">' + esc(rate) + '</span>' : '') +
+        (!desktop && rate ? '<span class="mrate">' + esc(rate) + '</span>' : '') +
         '<button class="maplink rgo" data-map="' + p.id + '" type="button" aria-label="' + esc(p.name) + ' 네이버 지도로 길찾기(새 창)" title="네이버 지도로 길찾기">' +
           '<svg class="glyph" aria-hidden="true"><use href="#glyph-map-pin"></use></svg>지도' +
         '</button>' +
@@ -2001,24 +2019,59 @@
     if (ni) focusNoScroll(ni);
   });
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && S.menuSheetOpen) closeMenuEdit(); });
+  function bannerKey(p,meal){
+    var name=meal ? meal.name : '';
+    var rules=[
+      [/짜장|자장/,'sample'],[/버거/,5],[/짬뽕/,6],[/냉면/,7],[/만두(?!설농탕|국|칼국수)/,22],[/국수|칼제비|소면|수제비|우동|라면|라멘/,2],
+      [/국밥|순대국|순댓국|해장국|내장탕|추어탕/,0],[/삼계탕|백숙/,17],[/설[농렁]탕|곰탕|도가니탕|갈비탕/,10],
+      [/찌개|순두부|전골|동태탕|매운탕|감자탕|알탕|대구탕|짜글이/,1],[/떡볶이/,8],[/김밥/,9],
+      [/비빔밥|덮밥|솥밥|알밥/,3],[/돈[가까]스|카츠/,4],[/고등어|삼치|가자미|생선구이/,11],
+      [/피자/,18],[/치킨|파닭|후라이드/,13],[/초밥|참치회|모듬회/,14],[/낙지|쭈꾸미|낙곱새/,20],
+      [/제육|두루치기|불고기|닭갈비|주물럭/,15],[/삼겹|갈비|곱창|모듬구이|한마리|목살|우삼겹|차돌박이|족발/,12],
+      [/백반|정식|뷔페|부페/,16],[/커피|라떼|아메리카노/,19],[/파스타/,21],[/만두/,22]
+    ];
+    var hit=rules.find(function(r){return r[0].test(name)});
+    if(hit)return hit[1];
+    if(/피자/.test(p.name))return 18;
+    if(/치킨|BHC|푸라닭|비비큐/.test(p.name))return 13;
+    if(/버거|맘스터치/.test(p.name))return 5;
+    if(p.cat==='카페·제과')return 19;
+    return 23;
+  }
+
+  // Row edges measured on a 600-unit square. Show a single illustration at a time.
+  var artEdges=[[0,101,208,307,408,500,600],[0,108,204,312,410,507,600]];
   function renderSheet(p){
-    var st = ST[p.status];
-    /* v16.7: 노트북(>=900px)에서만 대표 이미지 히어로를 채운다 — 모바일은 hero 숨김·img src 미설정(1/3 초압축) */
-    var img = $('#shImg');
-    if (img) {
-      if (isDesktop()) {
-        var src = IMG_DIR + (p.catKey || 'default') + '.jpg';
-        if (img.getAttribute('data-src') !== src) { img.setAttribute('data-src', src); img.removeAttribute('data-fallback'); img.src = src; }
-        img.alt = p.cat + ' 대표 이미지 (카테고리 예시)';
-      } else {
-        img.removeAttribute('src'); img.removeAttribute('data-src'); img.removeAttribute('data-fallback');
-        img.alt = '';
+    var st=ST[p.status], img=$('#shImg'), hero=$('#shHero');
+    var selected=isDesktop() && dishes && dishes.find(function(d){return d.p.id===p.id});
+    var meal=isDesktop() && (selected || displayMenu(p,matchedMenu(p)));
+    if(img){
+      hero.classList.remove('fallback');
+      img.removeAttribute('style');
+      img.classList.remove('atlas');
+      if(isDesktop()){
+        var key=bannerKey(p,meal),src='meal-sample.png';
+        if(key!=='sample'){
+          var sheet=Math.floor(key/12), row=Math.floor(key%12/2), edges=artEdges[sheet];
+          var cy=(edges[row]+edges[row+1])/2;
+          var width=Math.max(202,20000/(edges[row+1]-edges[row]-6));
+          img.classList.add('atlas');
+          img.style.width=width+'%';
+          img.style.transform='translate('+(key%2?-75:-25)+'%,'+(-cy/6)+'%)';
+          src='images/menu-'+sheet+'.jpg';
+        }
+        if(img.getAttribute('src')!==src)img.src=src;
+        img.alt=key===23?'식탁 일러스트':'메뉴 일러스트';
+        hero.querySelector('.sh-thumbtag').textContent=key===23?'식탁 일러스트':'메뉴 일러스트';
+      }else{
+        img.removeAttribute('src');
+        img.alt='';
       }
     }
     var heroCat = $('#shHeroCat');
     if (heroCat) heroCat.textContent = p.cat;
     var emEl = $('#shEmoji');
-    if (emEl) emEl.textContent = pinEmoji(p);
+    if (emEl) emEl.textContent = meal ? displayEmoji(meal) : pinEmoji(p);
     var catEl = $('#shCatTxt');
     if (catEl) catEl.textContent = p.cat;
     var rcN = ratingCount(p);
@@ -2047,11 +2100,10 @@
     renderReviews(p);
     $$('.vb').forEach(function(b){ b.classList.toggle('on', b.dataset.v === p.status); });
   }
-  var shImgEl = $('#shImg');
-  if (shImgEl) shImgEl.addEventListener('error', function(){
-    if (shImgEl.getAttribute('data-fallback') === '1') return;
-    shImgEl.setAttribute('data-fallback', '1');
-    shImgEl.src = IMG_DIR + 'default.jpg';
+  $('#shImg').addEventListener('error',function(){
+    if(this.naturalWidth)return;
+    this.removeAttribute('src');
+    $('#shHero').classList.add('fallback');
   });
 
   /* ---------- v15.1: 상태 되돌리기 (g·r·c 어느 것이든 1탭으로 직전 유효 상태로) ---------- */
