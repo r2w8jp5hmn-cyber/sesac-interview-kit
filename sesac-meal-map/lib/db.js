@@ -165,23 +165,8 @@ function connectionString() {
 }
 
 function getPool() {
-  if (pool) return pool;
-  const cs = connectionString();
-  if (!cs) throw new Error('DATABASE_URL 이 설정되지 않았어요.');
-  const isLocal = /localhost|127\.0\.0\.1/.test(cs);
-  pool = new Pool({
-    connectionString: cs,
-    max: 2,
-    idleTimeoutMillis: 10000,
-    connectionTimeoutMillis: 10000,
-    ssl: isLocal ? undefined : { rejectUnauthorized: false },
-  });
-  pool.on('error', function (e) {
-    console.error('pg pool error', e && e.message);
-  });
-  return pool;
+  throw new Error('Preview: database access disabled');
 }
-
 let readyPromise = null;
 
 /** 최초 요청 시 스키마 생성 + 765곳 시드 (동시 콜드스타트에도 한 번만) */

@@ -13,8 +13,8 @@
 
   /* 상태 5단계: 🟢 비플식권 성공 · 🔵 제로페이 최근 결제 · 🟡 가맹점 등록 · 🔴 결제 거절 · ⚪ 문 닫음(제보) */
   var ST = {
-    g: {t:'비플식권 성공', label:'비플식권', short:'성공', cls:'g'},
-    b: {t:'제로페이 결제', label:'제로페이', short:'결제', cls:'b'},
+    g: {t:'비플식권 성공', label:'비플식권', short:'비플식권 확인', cls:'g'},
+    b: {t:'제로페이 결제', label:'제로페이', short:'제로페이 이력', cls:'b'},
     y: {t:'가맹점 등록', label:'가맹점', short:'등록', cls:'y'},
     r: {t:'결제 거절', label:'결제거절', short:'거절', cls:'r'},
     c: {t:'문 닫음', label:'문 닫음', short:'문 닫음', cls:'c'}
@@ -66,7 +66,7 @@
   };
   loadMyRating();
   loadMyReviewIds();
-  loadMe();
+  S.me=null;
   loadReviewMids();
   loadUnlinked();
   rebuildDeviceVisited();
@@ -196,7 +196,7 @@
   var SIDE_EASE = cubicBezier(0.22, 1, 0.36, 1);
   function panelWidthPx(){
     var w = peekEl ? peekEl.offsetWidth : 0;
-    if (!w) w = Math.min(400, Math.max(340, Math.round(window.innerWidth * 0.30)));
+    if (!w) w = Math.min(540, Math.max(360, Math.round(window.innerWidth * 0.39)));
     return w;
   }
   function mapPadRight(){
@@ -328,7 +328,7 @@
     BYID = new Map(PLACES.map(function(p){ return [p.id, p]; }));
     window.__mealPlaces = PLACES;
     syncMyReviewMids();
-    if (booted) syncAfterLoad();
+    if (booted){lp.sample=!!d.sample;syncAfterLoad();}
     return true;
   }
   function refreshFromServer(){
@@ -390,7 +390,7 @@
         return;
       }
       if (appEl.classList.contains('sheet-open')) { closeSheet(); return; }
-      if (S.f.qRaw && S.searchOpen !== false) dismissMobileSearch();
+      if (mobileSearchActive()) dismissMobileSearch();
       if (S.hot != null) { clearHot(); clearRoute(); hideToast(); }
     });
     syncZoomButtons();
@@ -1047,7 +1047,7 @@
     if (S.f.excluded && S.f.excluded.has(p.cat)) return false;  // v16.1: 제외 카테고리(기본 카페·주점)
     if (S.f.cat && p.cat !== S.f.cat) return false;
     if (S.f.q && hay(p).indexOf(S.f.q) < 0) return false;
-    if (isLateOpen(p) && !S.f.q) return false;              // v15.1: 13:00 이후 오픈 가게는 검색할 때만 보인다
+    if (!lpIsOpen(p) || (lp.walk && walkOf(p)>5) || (lp.fresh && isVisitedId(p.id)) || (lp.budget && !lpMenu(p))) return false;              // v15.1: 13:00 이후 오픈 가게는 검색할 때만 보인다
     return true;
   }
   function pass(p){
@@ -1109,7 +1109,7 @@
     /* v15.1: 검색어를 지워 13시 이후 오픈 가게가 다시 숨겨지면 열려 있던 상세도 닫는다 */
     if (S.sel != null) {
       var sp = BYID.get(S.sel);
-      if (sp && isLateOpen(sp) && !S.f.q) {
+      if (sp && !baseOk(sp)) {
         if (isDesktop()) { resetDetail(); setSide('list'); } else closeSheet();
       }
     }
@@ -1135,10 +1135,10 @@
     if (isFavId(p.id)) flags += '<span class="mflag fav" title="찜" aria-label="찜">♥</span>';
     if (isVisitedId(p.id)) flags += '<span class="mflag vis" title="가본 곳" aria-label="가본 곳">✓</span>';
     var lateEl = isLateOpen(p) ? '<span class="mlate" title="점심 불가 · 13시 이후 오픈">13시 이후 오픈</span>' : '';
-    var mm = matchedMenu(p);
+    var mm = lpMenu(p) || ['대표 메뉴 미등록',null];
     var mmHtml = '';
     if (mm) {
-      var mmPrice = (mm[1] != null && isFinite(Number(mm[1])) && Number(mm[1]) > 0) ? '<span class="mmn-p">' + esc(fmt(mm[1])) + '원</span>' : '';
+      var mmPrice = (mm[1] != null && isFinite(Number(mm[1])) && Number(mm[1]) > 0) ? '<span class="mmn-p">' + esc(fmt(mm[1])) + '원</span>' : (mm[0]==='대표 메뉴 미등록'?'':'<span class="mmn-p">가격 미확인</span>');
       mmHtml = '<div class="mmatch"><span class="mmk">메뉴</span><span class="mmn">' + esc(mm[0]) + '</span>' + mmPrice + '</div>';
     }
     return '<div class="row ' + p.status + (p.id === S.hot ? ' hot' : '') + '" data-id="' + p.id + '">' +
@@ -1152,7 +1152,7 @@
         '<span class="mmeta">' + meta + '</span>' +
         (rate ? '<span class="mrate">' + esc(rate) + '</span>' : '') +
         '<button class="maplink rgo" data-map="' + p.id + '" type="button" aria-label="' + esc(p.name) + ' 네이버 지도로 길찾기(새 창)" title="네이버 지도로 길찾기">' +
-          '<svg class="glyph" aria-hidden="true"><use href="#glyph-map-pin"></use></svg>지도' +
+          '<svg class="glyph" aria-hidden="true"><use href="#glyph-map-pin"></use></svg>길찾기' +
         '</button>' +
       '</div>' +
     '</div>';
@@ -1186,7 +1186,7 @@
   function renderPeek(){
     var list = listedPlaces();
     /* v16.6: 모바일은 하단 목록 없음 — 검색어가 있을 때만 실시간 검색 결과 드롭다운을 그린다 */
-    if (!isDesktop() && !S.f.qRaw) {
+    if (!isDesktop() && !S.f.qRaw && !(lp&&lp.list)) {
       $('#capText').textContent = '';
       $('#peekList').innerHTML = '';
       syncSearchPanel();
@@ -1194,7 +1194,7 @@
       return;
     }
     for (var n = 0; n < 2; n++) {
-      $('#capText').textContent = isDesktop() ? capText(list.length) : ('검색 결과 ' + list.length + '곳');
+      $('#capText').textContent = isDesktop() ? capText(list.length) : ((S.f.qRaw?'검색 결과 ':'점심 메뉴 ') + list.length + '곳');
       $('#peekList').innerHTML = list.length
         ? list.map(rowHtml).join('')
         : (isDesktop()
@@ -1246,11 +1246,11 @@
 
   /* ---------- v16.6: 모바일 실시간 검색 결과 드롭다운(#peek.m-open) ---------- */
   function mobileSearchActive(){
-    return !isDesktop() && !!S.f.qRaw && S.searchOpen !== false && !appEl.classList.contains('sheet-open');
+    return !isDesktop() && (!!S.f.qRaw||(lp&&lp.list)) && S.searchOpen !== false && !appEl.classList.contains('sheet-open');
   }
   function syncSearchPanel(){
     if (!peekEl) return;
-    peekEl.classList.toggle('m-open', mobileSearchActive());
+    peekEl.classList.toggle('m-open', mobileSearchActive()); if(lp)lpRefresh();
   }
   function dismissMobileSearch(){
     if (isDesktop()) return;
@@ -1328,7 +1328,7 @@
       e.preventDefault();
       var gp = BYID.get(Number(go.dataset.map));
       if (gp) {
-        var url = naverUrl(gp);
+        lpTrack('map_click',gp.id,'list'); var url = naverUrl(gp);
         var win = window.open(url, '_blank', 'noopener,noreferrer');
         if (win) { try { win.opener = null; } catch (err) {} }
       }
@@ -1374,7 +1374,7 @@
       var hint;
       if (!cat) hint = (S.f.cat || S.f.excluded.size) ? (lb + ' — 누르면 선택·제외 모두 해제') : (lb + ' — 선택·제외 없음');
       else if (isEx) hint = lb + ' 제외됨 — 누르면 해제';
-      else if (S.f.cat === cat) hint = lb + ' 선택됨 — 누르면 제외';
+      else if (S.f.cat === cat) hint = lb + ' 선택됨 — 누르면 해제';
       else hint = lb + ' — 누르면 선택';
       b.setAttribute('aria-label', hint);
       b.setAttribute('title', hint);
@@ -1416,7 +1416,7 @@
     if (dist !== 300 && dist !== 500) return;
     if (S.f.dist === dist) return;
     cancelRoulette();
-    S.f.dist = dist;
+    lp.ids=[]; lpTrack('filter_change');lpRefresh(); S.f.dist = dist;
     renderTabs();
     syncRadiusStyle();
     applyFilters();
@@ -1452,7 +1452,7 @@
     } else if (S.f.cat === cat) {
       /* 2번째 클릭: selected → excluded (그 카테고리만 보기 → 제외) */
       S.f.cat = null;
-      S.f.excluded.add(cat);
+      // 카테고리 재클릭은 선택 해제. 제외는 점심 필터에만 둔다.
     } else {
       /* 1번째 클릭: neutral → selected (단일 선택, 제외 집합은 그대로) */
       S.f.cat = cat;
@@ -1604,7 +1604,7 @@
      · 브레이크타임·라스트오더: 점심시간(11:30~13:30)에 겹치는 것만 표시 — 14:00 이후 시작·저녁 브레이크/라스트오더는 적지 않는다
      · 휴무: 토·일·공휴일·주말만 해당하면 적지 않고, 주중(월~금) 휴무만 표시
      ===================================================================== */
-  var LUNCH_WIN_START = 11 * 60 + 30, LUNCH_WIN_END = 13 * 60 + 30;
+  var LUNCH_WIN_START=720, LUNCH_WIN_END=780;
   function clockTokens(str){
     var out = [], re = /(\d{1,2})\s*[:시]\s*(\d{1,2})?/g, m, s = String(str || '');
     while ((m = re.exec(s)) !== null) {
@@ -2099,7 +2099,7 @@
     return ('0' + (dt.getMonth() + 1)).slice(-2) + '.' + ('0' + dt.getDate()).slice(-2);
   }
   function isAnonName(n){ var s = String(n == null ? '' : n).trim(); return !s || s === '익명'; }
-  function renderFavBtn(p){
+  function renderFavBtn(p){ $('#lpVisit').setAttribute('aria-pressed',String(isVisitedId(p.id)));$('#lpVisit').textContent=isVisitedId(p.id)?'✓ 방문':'방문 표시';
     var fb = $('#shFavBtn');
     if (!fb) return;
     var on = !!(S.me && S.nameFavs.has(p.id));
@@ -2291,6 +2291,7 @@
     se.style.height = '';
   }
   function openSheet(id){
+    lpTrack('merchant_open',id);
     cancelRoulette();
     var p = BYID.get(id);
     if (!p) return;
@@ -2642,26 +2643,7 @@
     toast(name + '에 연결 안 된 별점·후기 ' + n + '곳 · 연결하기', function(){ linkUnlinked(); }, 6500);
     return true;
   }
-  function doFavorite(mid, on, quiet){
-    if (!S.me || S.favBusy) return Promise.resolve(false);
-    var name = S.me;
-    S.favBusy = true;
-    if (on) S.nameFavs.add(mid); else S.nameFavs.delete(mid);
-    afterMeChange();
-    return postJson('api/me', {action: 'favorite', name: name, merchant_id: mid, on: !!on}).then(function(j){
-      S.favBusy = false;
-      if (S.me === name && Array.isArray(j.favorites)) S.nameFavs = new Set(j.favorites.map(Number));
-      afterMeChange();
-      if (!quiet) toast(on ? (name + ' 이름으로 찜했어요') : '찜을 해제했어요');
-      return true;
-    }).catch(function(e){
-      S.favBusy = false;
-      if (S.me === name) { if (on) S.nameFavs.delete(mid); else S.nameFavs.add(mid); }
-      afterMeChange();
-      toast(e.message || '찜을 저장하지 못했어요');
-      return false;
-    });
-  }
+  function doFavorite(mid,on){if(on)S.nameFavs.add(mid);else S.nameFavs.delete(mid);lpSave('fav',Array.from(S.nameFavs));afterMeChange();return Promise.resolve(true);}
   function toggleFav(mid){
     var p = BYID.get(mid);
     if (!p) return;
@@ -2771,20 +2753,7 @@
       toast(e.message || '연결하지 못했어요');
     });
   }
-  function initMe(){
-    if (S.me && !isMeName(S.me)) { S.me = null; saveMe(); }
-    updateMeBtn();
-    updateQuickCounts();
-    if (!S.me) return;
-    var wanted = S.me;
-    loadProfile(wanted).then(function(){
-      if (S.me !== wanted) return;
-      afterMeChange();
-      offerLinkToast(wanted);
-    }).catch(function(e){
-      if (S.me === wanted) toast(e.message || '이름 정보를 불러오지 못했어요');
-    });
-  }
+  function initMe(){ S.me='테스트';S.nameFavs=new Set(lpRead('fav'));S.nameVisited=new Set(lpRead('visited'));updateQuickCounts(); }
   var shFavBtnEl = $('#shFavBtn');
   if (shFavBtnEl) shFavBtnEl.addEventListener('click', function(){ if (S.sel != null) toggleFav(S.sel); });
   var nameSheetEl = $('#nameSheet');
@@ -2802,18 +2771,7 @@
     if (nscEl) nscEl.addEventListener('click', function(){ closeNameSheet(); });
     document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && S.nameSheetOpen) closeNameSheet(); });
   }
-  function postJson(path, body, method){
-    return fetch(path, {
-      method: method || 'POST',
-      headers: {'Content-Type': 'application/json', 'X-User': deviceUid()},
-      body: JSON.stringify(body)
-    }).then(function(r){
-      return r.json().catch(function(){ return null; }).then(function(j){
-        if (!j || !j.ok) throw new Error((j && j.error) || '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
-        return j;
-      });
-    });
-  }
+  function postJson(){return Promise.reject(new Error('테스트 버전은 운영 데이터를 수정하지 않아요.'));}
   $$('.vb').forEach(function(btn){
     btn.addEventListener('click', function(){
       var p = S.sel != null ? BYID.get(S.sel) : null;
@@ -3127,7 +3085,7 @@
   /* v16.7: 목록의 '지도' 버튼은 네이버 지도 외부 링크(새 탭)로 바뀌어 focusListed(내부 이동) 삭제 */
   $('#fabRandom').addEventListener('click', function(e){
     e.stopPropagation();
-    runRandomRoulette();
+    lpDraw(true);
   });
 
   /* ---------- toast (탭 가능한 토스트 포함) ---------- */
@@ -3202,7 +3160,7 @@
     applyCampusRingScale();
     initMe();                  // v15: 저장해 둔 내 이름이 있으면 그 이름의 찜·가본 곳 불러오기
     window.__mealLoaded = true;
-    hideBoot();
+    lpBegin();lpRefresh();hideBoot();
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(function(){ syncChrome(); renderPeek(); remeasurePins(); });
     }
@@ -3236,7 +3194,7 @@
       REAL_INFO = res[2] || null;
       window.__mealReal = REAL_INFO;
       if (!d || !d.m || !d.campus) throw new Error('bad /api/load payload');
-      applyLoad(d);
+      lp.sample=!!d.sample;applyLoad(d);
       initMap(style);
     }).catch(function(e){
       console.error('boot failed: ' + (e && e.message ? e.message : e));
@@ -3245,7 +3203,7 @@
   }
 
   window.__meal = {
-    version: 'v16.13',
+    version: 'v16.13-lunch-preview',
     state: S,
     places: function(){ return PLACES; },
     map: function(){ return map; },
@@ -3426,6 +3384,185 @@
   window.addEventListener('touchcancel', function(){
     if (pinMultiTouch) { pinMultiTouch = false; pinMultiTouchEndAt = Date.now(); }
   }, {passive: true});
+
+
+  /* Isolated preview: real v16.13 UI + same data, read only. */
+  var lpDayNames='월화수목금토일';
+  function lpToday(){var n=(new Date(Date.now()+9*3600000).getUTCDay()+6)%7;return n<5?n:0;}
+  function lpRead(key){try{var v=JSON.parse(localStorage.getItem('lunch-preview:'+key));return Array.isArray(v)?v:[];}catch(_){return [];}}
+  function lpSave(key,v){try{localStorage.setItem('lunch-preview:'+key,JSON.stringify(v));}catch(_){}}
+  var lp={day:lpToday(),budget:0,walk:false,fresh:false,list:false,ids:[],runs:lpRead('sessions'),sample:false};
+  var lpDlg=$('#lpDialog');
+  function lpBegin(){
+    lp.run={session_id:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10),events:[]};
+    lp.runs=lp.runs.slice(-49).concat(lp.run);
+    lp.since=document.hidden?null:performance.now(); lp.active=0;
+    lpTrack('page_view');
+  }
+  function lpClock(){
+    var now=performance.now();
+    if(lp.since!=null)lp.active+=now-lp.since;
+    lp.since=document.hidden?null:now;
+    return Math.round(lp.active);
+  }
+  document.addEventListener('visibilitychange',function(){if(lp.run)lpClock()});
+  function lpTrack(type,mid,source){
+    if(!lp.run)return;
+    var ms=lpClock(),event={session_id:lp.run.session_id,event_name:type,merchant_id:mid||null,
+      meta:{active_ms:ms,device:isDesktop()?'desktop':'mobile',version:'16.13-lunch',source:source||'map'}};
+    if(type==='map_click' && lp.run.first==null)lp.run.first=ms;
+    if(lp.run.events.length<100)lp.run.events.push(event);
+    lpSave('sessions',lp.runs); // no POST in preview
+  }
+  function lpIsOpen(p){
+    var hours=effectiveHours(p),info=hours.edited?{}:(realInfoOf(p)||{}),day=lpDayNames[lp.day];
+    var s=weekdayHoursText(hours.text).replace(/오후\s*(\d{1,2})(?=시|:)/g,function(_,h){return String(+h%12+12)});
+    if(!s||p.status==='c')return false;
+    if(info.closed && String(info.closed).includes(day))return false;
+    if(info.breakTime&&overlapsLunch(info.breakTime))return false;
+    var br=s.match(/(?:브레이크|휴게|준비)\s*(?:타임|시간)?\s*[:：]?\s*(\d{1,2}:\d{2}\s*[-~]\s*\d{1,2}:\d{2})/);
+    if(br&&overlapsLunch(br[1]))return false;
+    if(new RegExp(day+'(?:요일)?\\s*(?:정기\\s*)?(?:휴무|휴점|쉼)').test(s))return false;
+    if(/24\s*시간/.test(s))return true;
+    var parts=s.replace(/(?:브레이크|휴게|라스트|주문\s*마감)[^)]*/g,'').split(/\s*·\s*(?=[월화수목금](?:요일)?\s*(?:[~\-]|\d|휴))/);
+    return parts.some(function(part){
+      var days=part.match(/([월화수목금토일])(?:요일)?\s*[~∼–\-]\s*([월화수목금토일])/);
+      if(days){
+        var lo=lpDayNames.indexOf(days[1]),hi=lpDayNames.indexOf(days[2]);
+        if(!(lo<=hi ? lp.day>=lo&&lp.day<=hi : lp.day>=lo||lp.day<=hi))return false;
+      }else{
+        var single=part.match(/^([월화수목금])(?:요일)?\s+(?=\d|오전|오후)/);
+        if(single&&single[1]!==day)return false;
+      }
+      var t=clockTokens(part);
+      if(!t.length||t[0].min>720)return false;
+      if(t.length===1)return /오픈|영업\s*시작|부터/.test(part);
+      return t[1].min>=780||t[1].min<t[0].min||t[1].min===0;
+    });
+  }
+  function lpMenu(p){
+    var a=effectiveMenus(p).items;
+    var matched=matchedMenu(p);
+    if(lp.budget){
+      if(matched)a=a.filter(function(x){return x[0].toLowerCase().includes(S.f.q)});
+      a=a.filter(function(x){return x[1]>0&&x[1]<=lp.budget;});
+    }else if(matched)return matched;
+    return a.find(function(m){return /점심|식사|백반|갈비탕|생대구탕/.test(m[0])})||a[0]||null;
+  }
+  function lpRefresh(){
+    $('#lpDay').textContent=lpDayNames[lp.day]+' 12–13시';
+    $('#lpFive').setAttribute('aria-pressed',String(lp.walk));
+    $('#lpOptions').textContent=lp.budget?fmt(lp.budget)+'원 이하':'점심 필터';
+    $('#lpOptions').setAttribute('aria-pressed',String(!!lp.budget||lp.fresh));
+    $('#lpStats').textContent=lp.sample?'저장본 · 기록':'테스트 · 기록';
+    $('#lpList').textContent=mobileSearchActive()?'지도':'목록';
+    $('#lpLaunch').textContent=lp.ids.length?'후보 다시 보기':'오늘 뭐 먹지?';
+  }
+  function lpShow(title,html){
+    lpDlg.innerHTML=`<div class="lp-line"><strong class="lp-heading" id="lpHeading">${title}</strong><button data-lp="close" aria-label="닫기">✕</button></div>${html}`;
+    if(!lpDlg.open)lpDlg.showModal();lpDlg.scrollTop=0;
+  }
+  function lpBtn(action,label,on,value){
+    return `<button data-lp="${action}" data-val="${esc(value==null?'':value)}" aria-pressed="${!!on}">${esc(label)}</button>`;
+  }
+  function lpOptions(){
+    var section=function(label,body){return `<div class="lp-k">${label}</div><div class="lp-line lp-left">${body}</div>`};
+    lpShow('점심 필터',
+      section('12–13시 영업 · 미등록 매장 제외',Array.from('월화수목금').map(function(c,i){return lpBtn('day',c,lp.day===i,i)}).join(''))+
+      section('등록 메뉴 가격 · 세트 포함',[0,8000,10000,12000,15000].map(function(n){return lpBtn('price',n?fmt(n)+'원 이하':'전체',n===lp.budget,n)}).join(''))+
+      section('오늘 제외할 종류',$$('#catRow [data-cat]').filter(function(b){return b.dataset.cat}).map(function(b){return lpBtn('omit',b.dataset.label,S.f.excluded.has(b.dataset.cat),b.dataset.cat)}).join(''))+
+      section('내 기록',lpBtn('fresh','안 가본 곳',lp.fresh))+
+      '<div class="lp-k">비플식권은 식권 성공 제보, 제로페이는 일반 결제 이력입니다.</div>'+
+      '<div class="lp-line"><button data-lp="reset">초기화</button><button class="lp-cta" data-lp="close">'+listedPlaces().length+'곳 보기</button></div>');
+  }
+  function lpPool(){return randomCandidates(null).filter(function(p){
+    return p.status!=='y' && lpMenu(p) && ![111,203,241].includes(p.id);
+  })}
+  function lpChoose(pool,used){
+    var diverse=pool.filter(function(p){return !used.some(function(q){return q.cat===p.cat})});
+    if(diverse.length)pool=diverse;
+    return pool[Math.floor(Math.random()*pool.length)];
+  }
+  function lpDraw(again){
+    var pool=lpPool(),prev=lp.ids,chosen=[];
+    while(chosen.length<Math.min(3,pool.length)){
+      var remaining=pool.filter(function(p){return chosen.indexOf(p)<0});
+      var fresh=remaining.filter(function(p){return !prev.includes(p.id)});
+      chosen.push(lpChoose(fresh.length?fresh:remaining,chosen));
+    }
+    lp.ids=chosen.map(function(p){return p.id});
+    lpTrack(again?'random_reroll':'random_open',lp.ids[0],'random');
+    lpResults();
+  }
+  function lpResults(){
+    var pool=lpPool();
+    lp.ids=lp.ids.filter(function(id){return pool.some(function(p){return p.id===id})});
+    lpRefresh();
+    if(!lp.ids.length){lpShow('조건에 맞는 후보가 없어요','<p class="lp-info">메뉴가 등록된 식당 중 식권 성공 또는 제로페이 결제 이력이 있는 곳에서 골라요. 평점 3점 미만과 포장·간식 전문점은 제외합니다.</p><button class="lp-footer" data-lp="reset">검색과 필터 초기화</button>');return}
+    var html=lp.ids.map(function(id,i){
+      var p=BYID.get(id),mm=lpMenu(p);
+      return `<div class="lp-box ${i===0?'lp-main':''}">
+        ${i===0?'<div class="lp-badge">오늘의 추천</div>':''}
+        <button class="lp-name" data-lp="detail" data-val="${id}">${esc(p.name)}</button>
+        <div class="lp-choice">${esc(mm[0])} <b class="lp-price">${mm[1]?esc(fmt(mm[1]))+'원':'가격 미확인'}</b></div>
+        <div class="lp-k">${esc(p.cat)} · 도보 ${walkOf(p)}분 · ${esc(ST[p.status].short)}</div>
+        <div class="lp-line">${pool.length>lp.ids.length?lpBtn('swap','이곳만 교체',false,i):lpBtn('detail','상세 보기',false,id)}
+        <a class="lp-cta" data-lp="go" data-val="${id}" target="_blank" rel="noopener noreferrer" href="${esc(naverUrl(p))}">길찾기</a></div></div>`;
+    }).join('');
+    lpShow('여기 어때요?',html+(pool.length>1?'<button class="lp-footer" data-lp="again">다시 뽑기</button>':''));
+  }
+  function lpStats(){
+    var vals=lp.runs.filter(function(r){return r.first!=null}).map(function(r){return r.first}).sort(function(a,b){return a-b});
+    var n=vals.length,mid=n?((vals[Math.floor(n/2)]+vals[Math.floor((n-1)/2)])/2000).toFixed(1)+'초':'아직 없음';
+    var names={page_view:'지도 열림',map_click:'길찾기',merchant_open:'상세 열기',random_open:'추천',random_reroll:'후보 교체',filter_change:'필터',search:'검색'};
+    lpShow('테스트 기록',`<div class="lp-info">첫 길찾기까지 중앙값 <b>${mid}</b><br>길찾기 클릭률 <b>${Math.round(n/lp.runs.length*100)}%</b> (${n}/${lp.runs.length}회)</div>
+      <div class="lp-k">이 브라우저에서만 최대 50회 기록합니다. 다른 탭을 본 시간은 빼고, 길찾기가 없는 탐색은 클릭률에만 포함합니다. 실제 합의 시각과 다를 수 있어요.</div>
+      <div class="lp-box">${lp.run.events.slice(-8).map(function(e){return '<div class="lp-line"><span>'+names[e.event_name]+'</span><b>'+(e.meta.active_ms/1000).toFixed(1)+'초</b></div>'}).join('')}</div>
+      <div class="lp-k">${lp.sample?'실시간 연결 대신 12월 28일 저장본을 사용 중입니다.':'운영 매장 정보는 읽기 전용입니다.'} 찜과 방문은 기기에만 저장됩니다.</div>
+      <button class="lp-footer lp-cta" data-lp="begin">새 테스트 시작</button>`);
+  }
+  function lpChanged(){
+    lp.ids=[];lpTrack('filter_change');renderTabs();applyFilters();lpRefresh();
+  }
+  function lpReset(){
+    S.f.cat=null;S.f.excluded=new Set(['카페·제과','주점']); S.quick=null; S.show={g:true,b:true,y:false,r:false,c:false};
+    S.f.qRaw=S.f.q=qEl.value='';syncQClear();lp.day=lpToday();lp.budget=0;lp.fresh=lp.walk=false;
+    setRadius(500);lpChanged();
+  }
+  lpDlg.addEventListener('click',function(e){
+    var b=e.target.closest('[data-lp]');if(!b)return;
+    var action=b.dataset.lp,value=b.dataset.val,k=Number(value);
+    if(action==='close')return lpDlg.close();
+    if(action==='go'){lpTrack('map_click',k,'random');return}
+    if(action==='begin'){lpDlg.close();lpReset();lpBegin();return}
+    if(action==='again')return lpDraw(true);
+    if(action==='detail'){lpDlg.close();dismissMobileSearch();openSheet(k);return}
+    if(action==='swap'){
+      var rest=lpPool().filter(function(p){return !lp.ids.includes(p.id)});
+      if(rest.length)lp.ids[k]=lpChoose(rest,lp.ids.filter(function(_,i){return i!==k}).map(function(id){return BYID.get(id)})).id;
+      lpTrack('random_reroll',lp.ids[k],'random');return lpResults();
+    }
+    if(action==='reset'){lpReset();lpDlg.close();return}
+    if(action==='price')lp.budget=k;
+    if(action==='day')lp.day=k;
+    if(action==='fresh'){lp.fresh=!lp.fresh;if(lp.fresh&&S.quick==='visited')S.quick=null}
+    if(action==='omit'){if(S.f.cat===value)S.f.cat=null;if(S.f.excluded.has(value))S.f.excluded.delete(value);else S.f.excluded.add(value)}
+    lpChanged();lpOptions();
+  });
+  $('#lpFive').onclick=function(){lp.walk=!lp.walk;lpChanged()};
+  $('#lpOptions').onclick=$('#lpDay').onclick=lpOptions;
+  $('#lpStats').onclick=lpStats;
+  $('#lpList').onclick=function(){lp.list=!mobileSearchActive();S.searchOpen=lp.list;renderPeek();lpRefresh()};
+  $('#lpLaunch').onclick=function(){if(lp.ids.length&&lpPool().some(function(p){return lp.ids.includes(p.id)}))lpResults();else lpDraw(false)};
+  $('#lpVisit').onclick=function(){var mid=S.sel;if(!mid)return;
+    if(S.nameVisited.has(mid))S.nameVisited.delete(mid);else S.nameVisited.add(mid);
+    lpSave('visited',Array.from(S.nameVisited));afterMeChange()};
+  $$('.sh-walk-link').forEach(function(a){a.addEventListener('click',function(){if(S.sel!=null)lpTrack('map_click',S.sel,'detail')})});
+  $('#filterStrip').addEventListener('click',function(){lp.ids=[];lpTrack('filter_change');lpRefresh()});
+  var lpSearchTimer;
+  qEl.addEventListener('input',function(){lp.ids=[];lpRefresh();clearTimeout(lpSearchTimer);lpSearchTimer=setTimeout(function(){lpTrack('search')},400)});
+  $('#qClear').addEventListener('click',function(){lp.ids=[];lpRefresh()});
+  lpRefresh();
 
   start();
 })();
