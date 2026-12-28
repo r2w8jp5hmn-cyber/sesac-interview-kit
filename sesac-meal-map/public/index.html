@@ -748,22 +748,18 @@ a{color:inherit;}
 #mealPins{position:absolute;inset:0;pointer-events:none;z-index:350;overflow:hidden}
 #mealPins button{position:absolute;top:0;left:0;pointer-events:auto;max-width:min(192px,47vw);padding:9px 11px 9px 49px;text-align:left;border-radius:15px;line-height:1.3;word-break:keep-all;overflow-wrap:anywhere;font-size:15px;font-weight:750}
 #mealPins .meal-slot{position:absolute;top:calc(50% - 16px);left:10px;width:32px;height:32px;overflow:hidden;text-align:center;font-size:25px;font-weight:400;letter-spacing:0}
-.meal-slot span{display:block;line-height:32px}
-.meal-slot>span>span{height:32px}
+#mealPins .meal-slot{line-height:32px}
 .meal-copy{display:block;min-width:98px}
 @media(max-width:360px){
   #mealPins button{padding-left:43px;padding-right:7px;max-width:49vw;font-size:14px}
   #mealPins .meal-slot{left:6px;font-size:23px}
   #mealPins .meal-copy small{font-size:11px}
 }
-@media(prefers-reduced-motion:no-preference){
-  .rolling .meal-slot>span{animation:mealRoll var(--stop) cubic-bezier(.27,.25,.58,1) both}
-  #mealPins .rolling .meal-slot{animation:mealSlide var(--stop) both}
-  .rolling .meal-copy{animation:mealReveal 170ms ease-out calc(var(--stop) - 110ms) both}
-}
-@keyframes mealRoll{to{transform:translateY(var(--travel))}}
-@keyframes mealSlide{0%,77%{left:calc(50% - 16px)}}
-@keyframes mealReveal{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+#mealPins.drawing>button,#mealPins.drawing>svg{opacity:0;pointer-events:none}
+.meal-machine{position:absolute;display:flex;gap:5px;padding:8px;transform:translate(-50%,-50%);isolation:isolate}
+.meal-frame{position:absolute;inset:0;border-radius:22px;background:#17191e;box-shadow:0 5px 20px #0004,0 1px 4px #0003}
+.meal-window{position:relative;width:54px;height:54px;border-radius:15px;background:#fff;overflow:hidden;text-align:center;font-size:34px;line-height:54px;letter-spacing:0}
+.meal-window span{display:block;height:54px;line-height:54px}
 #mealPins small{display:block;color:#e5e7eb;font-size:12px;font-weight:500;margin-top:3px;white-space:nowrap}
 #mealPins button:hover,#mealPins button:focus-visible,#mealPins button.chosen{background:#214bb1}
 .meal-active .pin-item:not(.sel){opacity:.24}
@@ -1006,6 +1002,6 @@ a{color:inherit;}
 </div>
 
 <script src="assets/maplibre-gl.js"></script>
-<script src="assets/app.js?v=16.13-meal5"></script>
+<script src="assets/app.js?v=16.13-meal6"></script>
 </body>
 </html>

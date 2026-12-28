@@ -3175,6 +3175,7 @@
   }
 
   function clearMeals(){
+    finishDraw();
     if(!dishes.length)return;
     dishes=[];
     map.off('move',dishPosition);
@@ -3208,30 +3209,70 @@
     var hit=rules.find(function(pair){return pair[0].test(d.name)});
     return hit?hit[1]:pinEmoji(d.p);
   }
-  function mealReel(d,i,btn){
-    var slot=document.createElement('span'),strip=document.createElement('span');
-    slot.className='meal-slot';
-    slot.setAttribute('aria-hidden','true');
-    slot.appendChild(strip);
-    var finalIcon=mealEmoji(d);
-    var icons=['🍣','🍚','🍔','🍲','🍝','🍛','🥗','🍜','🍗','🍙','🥩'];
-    var count=prefersReducedMotion()?0:8+i;
-    function add(icon){
-      var cell=document.createElement('span');
-      cell.textContent=icon;
-      strip.appendChild(cell);
-    }
-    for(var k=0;k<count;k++)add(icons.filter(function(icon){return icon!==finalIcon})[(k+i*4)%10]);
-    add(finalIcon);
-    btn.appendChild(slot);
-    if(!count)return;
-    btn.style.setProperty('--stop',(900+i*150)+'ms');
-    btn.style.setProperty('--travel',(-32*count)+'px');
-    btn.classList.add('rolling');
-    strip.addEventListener('animationend',function(){
-      btn.classList.remove('rolling');
-      strip.replaceChildren(strip.lastElementChild);
-    },{once:true});
+  var activeDraw=null;
+  function finishDraw(){
+    if(!activeDraw)return;
+    var box=activeDraw;
+    activeDraw=null;
+    map.off('movestart',finishDraw);
+    box.remove();
+    dishView.classList.remove('drawing');
+    dishView.removeAttribute('inert');
+    dishView.removeAttribute('aria-busy');
+  }
+  async function spinMeals(){
+    if(prefersReducedMotion()||!Element.prototype.animate)return;
+    var box=document.createElement('div');
+    activeDraw=box;
+    box.className='meal-machine';
+    box.setAttribute('aria-hidden','true');
+    box.style.left=(mapEl.clientWidth-mapPadRight())/2+'px';
+    box.style.top=(hdrBottomPx()+mapEl.clientHeight-78)/2+'px';
+    var frame=document.createElement('div');
+    frame.className='meal-frame';
+    box.appendChild(frame);
+    var slots=Array.from(dishView.querySelectorAll('.meal-slot')).sort(function(a,b){
+      return a.getBoundingClientRect().left-b.getBoundingClientRect().left;
+    });
+    var icons=Array.from('🍣🍚🍔🍲🍝🍛🥗🍜🍗🍙🥩');
+    var reels=slots.map(function(slot,i){
+      var reel=document.createElement('div'), strip=document.createElement('div');
+      reel.className='meal-window';
+      reel.appendChild(strip);
+      var pool=icons.filter(function(icon){return icon!==slot.textContent});
+      for(var k=0;k<=8+i;k++){
+        var cell=document.createElement('span');
+        cell.textContent=k===8+i?slot.textContent:pool[(k+i*4)%pool.length];
+        strip.appendChild(cell);
+      }
+      box.appendChild(reel);
+      return reel;
+    });
+    dishView.classList.add('drawing');
+    dishView.setAttribute('inert','');
+    dishView.setAttribute('aria-busy','true');
+    dishView.appendChild(box);
+    map.on('movestart',finishDraw);
+    try{
+      await Promise.all(reels.map(function(reel,i){
+        return reel.firstChild.animate([{transform:'translateY(0)'},{transform:'translateY(-'+(8+i)*54+'px)'}],
+          {duration:760+i*150,easing:'cubic-bezier(.26,.2,.46,1)',fill:'forwards'}).finished;
+      }));
+      if(activeDraw!==box)return;
+      // Replace the strip with one stationary icon before moving its window.
+      reels.forEach(function(reel,i){reel.textContent=slots[i].textContent});
+      frame.animate([{opacity:1},{opacity:0}],{delay:135,duration:155,fill:'forwards'});
+      await Promise.all(reels.map(function(reel,i){
+        var a=reel.getBoundingClientRect(),b=slots[i].getBoundingClientRect();
+        var dx=b.left+b.width/2-a.left-a.width/2,dy=b.top+b.height/2-a.top-a.height/2;
+        return reel.animate([{transform:'translate(0,0)',backgroundColor:'#fff'},
+          {transform:'translate('+dx+'px,'+dy+'px) scale(.74)',backgroundColor:'#17191e'}],
+          {duration:370,delay:150,easing:'cubic-bezier(.33,0,.18,1)',fill:'forwards'}).finished;
+      }));
+      if(activeDraw!==box)return;
+      finishDraw();
+      dishView.animate([{opacity:.72},{opacity:1}],{duration:110});
+    }catch(e){if(activeDraw===box)finishDraw()}
   }
   function drawMeals(){
     if(!map||!CAMPUS)return;
@@ -3260,7 +3301,11 @@
       btn.type='button';
       btn.className='dish-tile';
       btn.title=d.p.name;
-      mealReel(d,i,btn);
+      var icon=document.createElement('span');
+      icon.className='meal-slot';
+      icon.setAttribute('aria-hidden','true');
+      icon.textContent=mealEmoji(d);
+      btn.appendChild(icon);
       var copy=document.createElement('span');
       copy.className='meal-copy';
       copy.textContent=d.name;
@@ -3275,6 +3320,7 @@
     map.on('move',dishPosition);
     map.on('resize',fitMeals);
     fitMeals();
+    spinMeals();
     if(next.length<3)toast('조건에 맞는 메뉴 '+next.length+'개를 찾았어요.');
   }
   mealButton.addEventListener('click',drawMeals);
