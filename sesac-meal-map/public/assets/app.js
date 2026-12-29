@@ -1195,24 +1195,28 @@
     var mmHtml = '';
     var desktop=isDesktop();
     var meal=desktop && displayMenu(p,mm);
-    if(meal){
-      meta='<span class="list-meal" title="'+esc(meal.name)+'"><span aria-hidden="true">'+displayEmoji(meal)+'</span> '+esc(meal.name)+'</span>'+
-        '<span class="list-price">'+(meal.price>0 && isFinite(meal.price)?esc(fmt(meal.price))+'원':'가격 미확인')+'</span>'+sep+
-        '<span class="list-walk">도보 '+walkOf(p)+'분</span>';
-    }else if (mm) {
+    var alternate = '', subline = '';
+    if (desktop) {
+      var price = meal && meal.price > 0 && isFinite(meal.price) ? fmt(meal.price)+'원' : '가격 미확인';
+      alternate = '<span class="alternate-title'+(meal?'':' missing')+'" title="'+esc((meal?meal.name+' · '+price:'메뉴 미등록')+' · '+p.name)+'">'+
+        '<strong>'+esc(meal?meal.name:'메뉴 미등록')+'</strong>'+
+        (meal?'<span class="price">'+esc(price)+'</span>':'')+'</span>';
+      subline = '<span class="alternate-meta"><span class="for-store secondary">'+esc(p.cat+(S.gps?'':' · '+distTxt))+'</span>'+
+        '<span class="for-menu secondary">'+esc(p.name)+'</span><span class="time">· 도보 '+walkOf(p)+'분</span></span>';
+    } else if (mm) {
       var mmPrice = (mm[1] != null && isFinite(Number(mm[1])) && Number(mm[1]) > 0) ? '<span class="mmn-p">' + esc(fmt(mm[1])) + '원</span>' : '';
       mmHtml = '<div class="mmatch"><span class="mmk">메뉴</span><span class="mmn">' + esc(mm[0]) + '</span>' + mmPrice + '</div>';
     }
     return '<div class="row ' + p.status + (p.id === S.hot ? ' hot' : '') + '" data-id="' + p.id + '">' +
       '<div class="mline1">' +
-        '<span class="mname rn">' + esc(p.name) + '</span>' + lateEl +
+        '<span class="mname rn">' + esc(p.name) + '</span>' + alternate + lateEl +
         (flags ? '<span class="mflags">' + flags + '</span>' : '') +
         (desktop && rate ? '<span class="mrate">'+esc(rate)+'</span>' : '') +
         '<span class="rstat ' + p.status + '">' + ST[p.status].short + '</span>' +
       '</div>' +
       mmHtml +
       '<div class="msub rmeta">' +
-        '<span class="mmeta">' + meta + '</span>' +
+        (subline || '<span class="mmeta">' + meta + '</span>') +
         (!desktop && rate ? '<span class="mrate">' + esc(rate) + '</span>' : '') +
         '<button class="maplink rgo" data-map="' + p.id + '" type="button" aria-label="' + esc(p.name) + ' 네이버 지도로 길찾기(새 창)" title="네이버 지도로 길찾기">' +
           '<svg class="glyph" aria-hidden="true"><use href="#glyph-map-pin"></use></svg>지도' +
@@ -1461,6 +1465,16 @@
       b.setAttribute('aria-label', ST[code].t + ' ' + (c[code] || 0) + '곳');
     });
   }
+  (function(){
+    var panel = $('#peek'), control = panel.querySelector('.name-switch');
+    function setMode(mode){
+    panel.classList.toggle('menu-mode',mode==='menu');
+    panel.classList.toggle('store-mode',mode==='store');
+    control.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
+  }
+  control.onclick=e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.mode)};
+  setMode('store');
+  })();
   $('#peekCtl').addEventListener('click', function(e){
     var b = e.target.closest('.tbtn');
     if (!b) return;
@@ -3558,6 +3572,7 @@
       if (!d || !d.m || !d.campus) throw new Error('bad /api/load payload');
       applyLoad(d);
       initMap(style);
+      mealButton.disabled = false;
     }).catch(function(e){
       console.error('boot failed: ' + (e && e.message ? e.message : e));
       showBootError();
@@ -3565,7 +3580,7 @@
   }
 
   window.__meal = {
-    version: 'v16.13',
+    version: 'v16.15',
     state: S,
     places: function(){ return PLACES; },
     map: function(){ return map; },
