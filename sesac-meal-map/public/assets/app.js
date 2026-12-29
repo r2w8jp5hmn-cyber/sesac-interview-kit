@@ -50,7 +50,7 @@
     /* v16.2: excluded = 제외 카테고리(기본 카페·주점) — 지도·목록·랜덤·카운트 모두에서 제외.
        카테고리 칩 3단계 순환: neutral → selected(S.f.cat) → excluded(S.f.excluded) → neutral ('− 제외' 토글 없음) */
     f: {dist:500, cat:null, excluded:new Set(['카페·제과', '주점']), q:'', qRaw:''},     /* 기본 반경 500m (점심 1시간 기준) */
-    show: {g:true, b:true, y:false, r:false, c:true},   /* 기본 노출: 🟢·🔵·⚪(문 닫음) */
+    show: {g:true, b:true, y:true, r:false, c:true},   /* 기본 노출: 🟢·🔵·🟡·⚪(문 닫음) */
     sort: 'dist',
     sel: null, hot: null, peek: false, side: 'list', searchOpen: true,
     gps: null, v: null, writing: false,
