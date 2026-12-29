@@ -39,7 +39,6 @@
   .alternate-title .price{flex:none;color:#454d5a;font-size:12.5px;font-weight:550}
   .alternate-title.missing strong{font-size:14px;color:#616977;font-weight:500}
   .store-mode .for-menu,.menu-mode .for-store{display:none}
-  .menu-mode .mrate{max-width:74px;overflow:hidden;white-space:nowrap}
 }
 @media(prefers-reduced-motion:reduce){.name-switch:before{transition:none}}
 </style></template>
@@ -79,8 +78,6 @@ frame.onload=()=>{
       const meta=node('span','alternate-meta','');
       meta.append(node('span','for-store secondary',p.cat+(frame.contentWindow.__mealState.gps?'':'  ·  약 '+p.dist+'m')),node('span','for-menu secondary',name.textContent),node('span','time','·  '+walk.textContent));
       orig.after(meta);
-      const rate=row.querySelector('.mrate');
-      if(rate){rate.title=rate.textContent;const parts=rate.textContent.split(' · ');if(parts.length>1){rate.textContent=parts[0];rate.append(node('span','for-store',' · '+parts[1]))}}
     });
   }
   new MutationObserver(decorate).observe(list,{childList:true});
