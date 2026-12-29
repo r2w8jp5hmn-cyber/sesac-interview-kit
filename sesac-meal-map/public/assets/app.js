@@ -541,6 +541,15 @@
     if (pinLayer) return;
     pinLayer = document.createElement('div');
     pinLayer.className = 'pin-layer';
+    var compactStyle = document.createElement('style');
+    compactStyle.textContent = [
+      '.pin-item.pin-compact{z-index:3}',
+      '.pin-compact .pin-btn{width:20px;height:20px;left:-10px;top:-32px;border-radius:50%}',
+      '.pin-compact .pin-body{left:4px;top:4px;width:12px;height:12px;background:var(--pc);border:2px solid white;box-shadow:0 1px 3px #17255440}',
+      '.pin-compact .pe,.pin-compact .pin-tail{display:none}',
+      '.pin-compact .pin-btn:hover .pin-body,.pin-compact .pin-btn:focus-visible .pin-body{transform:scale(1.3)}'
+    ].join('');
+    document.head.appendChild(compactStyle);
     pinLayer.innerHTML =
       '<svg class="c-ring" width="92" height="92" viewBox="-46 -46 92 92" aria-hidden="true">' +
         '<circle r="42" fill="rgba(17,24,39,0.035)" stroke="rgba(17,24,39,0.24)" stroke-width="1.3" stroke-dasharray="2.2 3.4" stroke-linecap="round" vector-effect="non-scaling-stroke"/>' +
@@ -703,23 +712,54 @@
     return {W: W, H: H, panels: panels, labels: labels, fabs: fabs, fabRects: fabRects};
   }
 
-  /* v16.12: 같은 좌표(같은 건물)를 쓰는 가게 핀은 한 픽셀에 그대로 겹쳐 서로 가려진다
-     (기본 노출 78곳 중 33곳이 10개 좌표에 겹침 — 독산지식산업센터 한 곳에 12곳).
-     겹친 무리만 좁은 원형으로 펼쳐 모든 가게에 제 핀·라벨 자리를 준다. */
+  function pinPriority(a, b){
+      var ra = ratingCount(a.p) > 0 ? 0 : 1, rb = ratingCount(b.p) > 0 ? 0 : 1;
+      if (ra !== rb) return ra - rb;
+      var sa = PIN_RANK[a.p.status] == null ? 9 : PIN_RANK[a.p.status];
+      var sb = PIN_RANK[b.p.status] == null ? 9 : PIN_RANK[b.p.status];
+      if (sa !== sb) return sa - sb;
+      var da = distOf(a.p), db = distOf(b.p);
+      if (da !== db) return da - db;
+      return a.id - b.id;
+  }
+
+  // 같은 좌표만 엇갈린 줄에 배치한다. 줌과 선택이 바뀌어도 가게 순서는 유지한다.
   function spreadOffsetsFor(list){
-    var n = list.length, out = [], i;
-    if (n < 2) { for (i = 0; i < n; i++) out.push([0, 0]); return out; }
-    /* n=2: 좌우 16px / n≥3: 한 바퀴 둘레가 핀 폭(약 26px)을 담도록 r = 13/sin(π/n), 18~46px.
-       전체 뷰(줌 14.2~15)처럼 지도가 작게 보일 땐 펼침도 줄여 다른 핀을 덮지 않게 한다 */
-    var zs = map ? Math.max(0.35, Math.min(1, 0.35 + (map.getZoom() - 14.2) * 0.32)) : 1;
-    var r = n === 2 ? 16 * zs : Math.min(46, Math.max(18, 13 / Math.sin(Math.PI / n))) * zs;
-    for (i = 0; i < n; i++) {
-      if (n === 2) { out.push([i === 0 ? -Math.round(r) : Math.round(r), 0]); continue; }
-      var ang = -Math.PI / 2 + i * 2 * Math.PI / n;
-      out.push([Math.round(r * Math.cos(ang)), Math.round(r * Math.sin(ang))]);
+    var n = list.length, z = map ? map.getZoom() : 16;
+    if (n < 2) return n ? [[0,0]] : [];
+    var step = Math.max(19, Math.min(44, 27 + (z - 16) * 6));
+    var rows = Math.round(Math.sqrt(n * 0.86));
+    var out = [];
+    for (var row = 0; row < rows; row++){
+      var count = Math.floor(n / rows) + (row < n % rows ? 1 : 0);
+      var shift = rows === 1 || n % rows ? 0 : (row % 2 ? 0.2 : -0.2);
+      for (var col = 0; col < count; col++){
+        var x = col - (count - 1) / 2 + shift;
+        var y = row - (rows - 1) / 2;
+        out.push([Math.round(step * (x - 0.10 * y)), Math.round(step * (y + 0.10 * x))]);
+      }
     }
     return out;
   }
+
+  function compactPins(items){
+    var z = map.getZoom(), gap = z <= 15.5 ? 48 : z < 16.5 ? 25 : 0;
+    var main = [];
+    items.slice().sort(function(a,b){
+      return Number(b.active) - Number(a.active) || pinPriority(a,b);
+    }).forEach(function(it){
+      var dot = !it.active && gap > 0 && main.some(function(other){
+        var dx = it.x - other.x, dy = it.y - other.y;
+        return dx * dx + dy * dy < gap * gap;
+      });
+      it.compact = dot;
+      it.el.classList.toggle('pin-compact', dot);
+      if (!dot) { main.push(it); return; }
+      it.pinBox = {x1:it.x-6, x2:it.x+6, y1:it.y-28, y2:it.y-16};
+      if (it.lb) it.lb.style.display = 'none';
+    });
+  }
+
   function pinSpreadOffsets(){
     var groups = {};
     pinItems.forEach(function(it){
@@ -799,6 +839,8 @@
         visPins.push(it);
       }
     });
+
+    compactPins(visPins);
 
     /* ----- 2) 새싹 금천 출발 기준점(배지·꼬리·위치 점·점선 반경 링) ----- */
     var cp = map.project([CAMPUS.lon, CAMPUS.lat]);
@@ -943,17 +985,8 @@
     }
 
     /* ----- 4) 라벨(핀 바로 아래 중앙): 우선순위 별점 > 상태 g/b/c > 거리 순으로 자리 배정, 겹치면 그 라벨만 숨김 ----- */
-    var cands = visPins.filter(function(it){ return !it.active && it.lb && it.w > 0; });
-    cands.sort(function(a, b){
-      var ra = ratingCount(a.p) > 0 ? 0 : 1, rb = ratingCount(b.p) > 0 ? 0 : 1;
-      if (ra !== rb) return ra - rb;
-      var sa = PIN_RANK[a.p.status] == null ? 9 : PIN_RANK[a.p.status];
-      var sb = PIN_RANK[b.p.status] == null ? 9 : PIN_RANK[b.p.status];
-      if (sa !== sb) return sa - sb;
-      var da = distOf(a.p), db = distOf(b.p);
-      if (da !== db) return da - db;
-      return a.id - b.id;
-    });
+    var cands = visPins.filter(function(it){ return !it.active && !it.compact && it.lb && it.w > 0; });
+    cands.sort(pinPriority);
     function pinLabelCands(it){
       /* v16.12: 기본 자리(핀 바로 아래 중앙) → 아래 좌우 ±8~48px → 핀 위 → 핀 좌/우(세로 중앙·±12·±22)까지
          촘촘히 시도해 밀집 구역에서도 이름이 최대한 살아나게 한다. */
